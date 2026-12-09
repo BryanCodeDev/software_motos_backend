@@ -320,7 +320,14 @@ const exportByIds = async (req, res, format) => {
   }
 
   if (format === 'pdf') {
-    return identifierService.exportQrsByIdsPdf(idList, res, req.query);
+    const result = await identifierService.exportQrsByIdsPdf(idList, res, req.query);
+    // Si el servicio ya envió la respuesta (PDF o ZIP directo), no hacer nada más.
+    if (result && result.sent) { return; }
+    // Si hay un error, enviarlo como JSON.
+    if (result && result.error) {
+      return res.status(result.status || 500).json({ error: result.error, code: result.error, detail: result.detail, qrs: result.qrs });
+    }
+    return;
   }
 
   return res.status(400).json({ error: 'Formato no soportado', code: 'format_not_supported' });

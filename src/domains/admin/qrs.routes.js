@@ -114,6 +114,8 @@ const exportSchema = z.object({
   query: z.object({
     ids: z.string().nonempty('Se requieren identificadores de QR'),
     format: z.enum(['csv', 'zip', 'pdf']).default('csv'),
+    /* Tipo de exportación: 'stickers' activa el flujo de stickers personalizados */
+    export_type: z.enum(['stickers']).optional(),
     /* Parámetros de impresión para stickers de vinilo */
     size: z.enum(['5x5', '50x100', '100x100', 'custom']).default('5x5'),
     width_mm: z.coerce.number().positive().optional(),
@@ -125,6 +127,12 @@ const exportSchema = z.object({
     rows_per_page: z.coerce.number().int().min(1).max(20).optional(),
     gap_mm: z.coerce.number().min(0).max(30).optional(),
     margin_mm: z.coerce.number().min(0).max(40).optional(),
+    /* Parámetros específicos del flujo de stickers personalizados */
+    material_format: z.enum(['full', 'half', 'custom']).default('full'),
+    material_width_mm: z.coerce.number().positive().optional(),
+    material_height_mm: z.coerce.number().positive().optional(),
+    sticker_width_mm: z.coerce.number().positive().optional(),
+    sticker_height_mm: z.coerce.number().positive().optional(),
   }),
 });
 
