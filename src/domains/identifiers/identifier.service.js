@@ -601,33 +601,71 @@ const getIdentifierDetail = async (req, res) => {
 // ---------------------------------------------------------------------------
 // Exportación: CSV
 // ---------------------------------------------------------------------------
+// Protección contra CSV Injection: valores que comienzan con =, +, -, @
+// se anteponen con una comilla simple para evitar que Excel/LibreOffice
+// los interpreten como fórmulas. El valor original en BD no se altera.
+const sanitizeCsvValue = (v) => {
+  const s = String(v === null || v === undefined ? '' : v);
+  if (/^[=+\-@]/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+};
+
+const escCsv = (v) => {
+  const s = sanitizeCsvValue(v);
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+};
+
+const formatDateCsv = (d) => {
+  if (!d) return '';
+  try {
+    return new Date(d).toISOString().slice(0, 19).replace('T', ' ');
+  } catch {
+    return String(d);
+  }
+};
+
 const buildQrCsv = (records) => {
-  const esc = (v) => {
-    const s = String(v === null || v === undefined ? '' : v);
-    if (/[",\n\r]/.test(s)) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-  const header = ['registro','identificador_qr','url_publica','estado_qr','usuario_id','correo_usuario','fecha_generacion','estado_impresion','pedido_referencia','diseno_seleccionado','diseno_nombre','cantidad_stickers'];
-  const lines = [header.join(',')];
-  records.forEach((r, i) => {
+  const header = [
+    'id_registro',
+    'identificador_qr',
+    'url_publica',
+    'estado_qr',
+    'usuario_id',
+    'correo_usuario',
+    'pedido_referencia',
+    'diseno_id',
+    'diseno_nombre',
+    'fecha_creacion',
+    'fecha_actualizacion',
+    'estado_impresion',
+    'cantidad_stickers',
+  ];
+  const lines = [header.map(escCsv).join(',')];
+  records.forEach((r) => {
     lines.push([
-      i + 1,
-      esc(r.value),
-      esc(buildPublicUrl(r.value)),
-      esc(r.status),
-      esc(r.user_id),
-      esc(r.email),
-      esc(r.created_at),
-      esc(r.print_status),
-      esc(r.order_number),
-      esc(r.design_id),
-      esc(r.design_name),
-      esc(r.sticker_quantity),
+      escCsv(r.id),
+      escCsv(r.value),
+      escCsv(buildPublicUrl(r.value)),
+      escCsv(r.status),
+      escCsv(r.user_id),
+      escCsv(r.email),
+      escCsv(r.order_number),
+      escCsv(r.identifier_design_id || r.design_id),
+      escCsv(r.design_name),
+      formatDateCsv(r.created_at),
+      formatDateCsv(r.updated_at),
+      escCsv(r.print_status),
+      escCsv(r.sticker_quantity),
     ].join(','));
   });
-  return lines.join('\n') + '\n';
+  const body = lines.join('\n') + '\n';
+  // UTF-8 BOM para compatibilidad con Excel.
+  return '\uFEFF' + body;
 };
 
 const exportQrsCsv = async (req, res) => {
@@ -1472,7 +1510,7 @@ const fetchQrsByIds = async (qrIds) => {
   if (!qrIds || qrIds.length === 0) {return [];}
   const placeholders = qrIds.map(() => '?').join(',');
   return db.query(
-    `SELECT i.id, i.user_id, i.value, i.status, i.activation_at, i.print_status, i.created_at, i.order_id,
+    `SELECT i.id, i.user_id, i.value, i.status, i.activation_at, i.print_status, i.created_at, i.updated_at, i.order_id,
             i.design_id AS identifier_design_id,
             u.email, u.role,
             o.order_number, o.design_id, o.design_name, o.sticker_quantity
@@ -1496,6 +1534,14 @@ const exportQrsByIdsCsv = async (qrIds) => {
 };
 
 // Exportación ZIP de producción por IDs de QR (imágenes individuales + CSV embebido).
+// Estructura organizada:
+//   PRODUCCION_QR_YYYYMMDD_HHMMSS/
+//     ├── QR_PNG/
+//     │     ├── QR_000001_emg_xxxx.png
+//     │     └── ...
+//     └── DOCUMENTACION/
+//           ├── identificacion_qrs.csv
+//           └── resumen_produccion.txt
 const exportQrsByIdsZip = async (qrIds, res) => {
   const rows = await fetchQrsByIds(qrIds);
   if (rows.length === 0) {
@@ -1505,8 +1551,13 @@ const exportQrsByIdsZip = async (qrIds, res) => {
   const archiver = require('archiver');
   const archive = archiver('zip', { zlib: { level: 6 } });
 
+  const timestamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+  const rootFolder = `PRODUCCION_QR_${timestamp}`;
+  const pngFolder = `${rootFolder}/QR_PNG`;
+  const docFolder = `${rootFolder}/DOCUMENTACION`;
+
   res.set('Content-Type', 'application/zip');
-  res.set('Content-Disposition', 'attachment; filename="qrs-produccion.zip"');
+  res.set('Content-Disposition', `attachment; filename="${rootFolder}.zip"`);
   res.set('Cache-Control', 'private, no-store');
 
   archive.pipe(res);
@@ -1518,17 +1569,53 @@ const exportQrsByIdsZip = async (qrIds, res) => {
     res.end();
   });
 
-  for (const row of rows) {
+  let imagesGenerated = 0;
+  const designSet = new Set();
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const paddedId = String(i + 1).padStart(6, '0');
     try {
       const png = await generateQrBuffer(row.value);
-      archive.append(png, { name: `QR_${row.value}.png` });
+      if (png && png.length > 0) {
+        archive.append(png, { name: `${pngFolder}/QR_${paddedId}_${row.value}.png` });
+        imagesGenerated += 1;
+      }
     } catch {
       // Si falla una imagen, se omite del ZIP pero continúa el resto.
     }
+    if (row.identifier_design_id || row.design_id) {
+      designSet.add(row.identifier_design_id || row.design_id);
+    }
   }
 
+  // CSV de identificación dentro de DOCUMENTACION/
   const csv = buildQrCsv(rows);
-  archive.append(csv, { name: 'identificacion_qrs.csv' });
+  archive.append(csv, { name: `${docFolder}/identificacion_qrs.csv` });
+
+  // Resumen de producción dentro de DOCUMENTACION/
+  const now = new Date();
+  const summaryLines = [
+    'RESUMEN DE PRODUCCIÓN - TU QR TE CUIDA',
+    '=======================================',
+    '',
+    `Fecha de generación: ${now.toISOString()}`,
+    `Cantidad total de QR solicitados: ${rows.length}`,
+    `Cantidad de imágenes generadas: ${imagesGenerated}`,
+    `Diseños involucrados: ${designSet.size > 0 ? Array.from(designSet).join(', ') : 'Ninguno'}`,
+    `Proceso de exportación: ZIP de producción de códigos QR`,
+    '',
+    'Contenido del paquete:',
+    `  - ${pngFolder}/ : imágenes PNG individuales de cada código QR`,
+    `  - ${docFolder}/identificacion_qrs.csv : listado administrativo de QR`,
+    `  - ${docFolder}/resumen_produccion.txt : este archivo`,
+    '',
+    'Nota: Este archivo contiene únicamente información necesaria para',
+    'identificar y gestionar los códigos QR. No incluye datos privados,',
+    'información médica, contactos de emergencia, contraseñas ni tokens.',
+    '',
+  ];
+  archive.append(summaryLines.join('\n'), { name: `${docFolder}/resumen_produccion.txt` });
 
   await archive.finalize();
   return { sent: true };
@@ -1879,7 +1966,7 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
 };
 
 // ---------------------------------------------------------------------------
-// Exportación PDF original (comportamiento previo, sin cambios)
+// Exportación PDF original (comportamiento previo, mejorado con presentación profesional)
 // ---------------------------------------------------------------------------
 const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const rows = await fetchQrsByIds(qrIds);
@@ -1890,9 +1977,9 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const PDFDocument = require('pdfkit');
 
   /* Parámetros de impresión de sticker */
-  const sizePreset = query.size || '5x5'; // '5x5' | '50x100' | '100x100' | 'custom'
-  const laminate = query.laminate || 'none'; // 'none' | 'matte' | 'glossy'
-  const cut = query.cut || 'die'; // 'die' | 'precise' | 'none'
+  const sizePreset = query.size || '5x5';
+  const laminate = query.laminate || 'none';
+  const cut = query.cut || 'die';
   const quantity = Math.max(1, Math.min(1000, parseInt(query.quantity, 10) || 1));
 
   const width_mm = query.width_mm ? parseFloat(query.width_mm) : null;
@@ -1924,6 +2011,12 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const maxCellH = (usableH - (rowsNum - 1) * gapPt) / rowsNum;
   const cellPt = Math.min(cellW, cellH, maxCellW, maxCellH);
 
+  const headerHeight = 40 * MM_TO_PT;
+  const footerHeight = 20 * MM_TO_PT;
+  const contentTop = marginPt + headerHeight;
+  const contentBottom = pageH - marginPt - footerHeight;
+  const usableContentH = contentBottom - contentTop;
+
   const doc = new PDFDocument({ size: 'A4', layout: 'portrait', margin: 0 });
   const buffers = [];
   doc.on('data', (b) => buffers.push(b));
@@ -1938,27 +2031,57 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const laminateText = laminate === 'none' ? 'Sin laminar' : laminate === 'matte' ? 'Laminado mate' : 'Laminado brillante';
   const cutText = cut === 'die' ? 'Troquel' : cut === 'precise' ? 'Precorte' : 'Sin corte';
 
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+  const timeStr = now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+
+  const drawHeader = (pageNum, totalPages) => {
+    doc.fillColor('#0b1016');
+    doc.fontSize(16).font('Helvetica-Bold').text('TU QR TE CUIDA', marginPt, marginPt, { align: 'left' });
+    doc.fontSize(9).font('Helvetica').text('Exportación de códigos QR', marginPt, marginPt + 14, { align: 'left' });
+    doc.fontSize(8).fillColor('#666666').text(
+      `Fecha: ${dateStr} ${timeStr}   |   QR totales: ${rows.length}   |   Tamaño: ${stickerW}×${stickerH} mm   |   Acabado: ${laminateText}   |   Corte: ${cutText}`,
+      marginPt, marginPt + 26, { align: 'left', width: usableW }
+    );
+    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, marginPt + headerHeight - 2).lineTo(pageW - marginPt, marginPt + headerHeight - 2).stroke();
+  };
+
+  const drawFooter = (pageNum, totalPages) => {
+    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, pageH - marginPt + 2).lineTo(pageW - marginPt, pageH - marginPt + 2).stroke();
+    doc.fontSize(7).fillColor('#999999').font('Helvetica').text(
+      `Página ${pageNum} de ${totalPages}`,
+      pageW - marginPt - 60, pageH - marginPt + 6, { align: 'right', width: 60 }
+    );
+    doc.fontSize(7).fillColor('#999999').font('Helvetica').text(
+      'TU QR TE CUIDA — Exportación administrativa',
+      marginPt, pageH - marginPt + 6, { align: 'left', width: 200 }
+    );
+  };
+
+  // Calcular total de páginas necesarias
+  const stickersPerPage = columnsNum * rowsNum;
+  const totalPages = Math.ceil(Math.min(quantity, rows.length) / stickersPerPage);
+
   let index = 0;
   const total = rows.length;
   let printed = 0;
-  while (printed < quantity && index < total) {
-    if (printed > 0 && printed % total === 0) {
-      doc.addPage();
-    }
-    for (let r = 0; r < rowsNum && printed < quantity; r++) {
-      for (let c = 0; c < columnsNum && printed < quantity; c++) {
-        const row = rows[index % total];
+  let pageNum = 1;
+
+  const drawPageContent = async () => {
+    drawHeader(pageNum, totalPages);
+    for (let r = 0; r < rowsNum && printed < quantity && index < total; r++) {
+      const y = contentTop + r * (cellPt + gapPt);
+      if (y + cellPt > contentBottom) break;
+      for (let c = 0; c < columnsNum && printed < quantity && index < total; c++) {
         const x = marginPt + c * (cellPt + gapPt);
-        const y = marginPt + r * (cellPt + gapPt);
-        let png;
+        const row = rows[index % total];
         try {
-          png = await generateQrBuffer(row.value);
+          const png = await generateQrBuffer(row.value);
+          doc.image(png, x, y, { fit: [cellPt, cellPt], align: 'center', valign: 'center' });
         } catch {
-          index += 1;
-          continue;
+          // Si falla el QR, dejar celda vacía
         }
-        doc.image(png, x, y, { fit: [cellPt, cellPt], align: 'center', valign: 'center' });
-        doc.fontSize(6).fillColor('#0b1016').text(row.value, x, y + cellPt + 2, {
+        doc.fontSize(6).fillColor('#0b1016').text(row.value, x, y + cellPt + 1, {
           width: cellPt,
           align: 'center',
         });
@@ -1966,9 +2089,15 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
         printed += 1;
       }
     }
-    if (printed < quantity) {
+    drawFooter(pageNum, totalPages);
+  };
+
+  while (printed < quantity && index < total) {
+    if (pageNum > 1) {
       doc.addPage();
     }
+    pageNum += 1;
+    await drawPageContent();
   }
 
   doc.end();
