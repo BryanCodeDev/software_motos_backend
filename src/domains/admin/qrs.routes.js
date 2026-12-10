@@ -110,6 +110,18 @@ const bulkQrDesignSchema = z.object({
   }),
 });
 
+const optPositiveNumber = () =>
+  z.preprocess(
+    (val) => val === '' || val === null ? undefined : val,
+    z.coerce.number().positive().optional()
+  );
+
+const optNonNegativeNumber = () =>
+  z.preprocess(
+    (val) => val === '' || val === null ? undefined : val,
+    z.coerce.number().min(0).optional()
+  );
+
 const exportSchema = z.object({
   query: z.object({
     ids: z.string().nonempty('Se requieren identificadores de QR'),
@@ -118,21 +130,21 @@ const exportSchema = z.object({
     export_type: z.enum(['stickers']).optional(),
     /* Parámetros de impresión para stickers de vinilo */
     size: z.enum(['5x5', '50x100', '100x100', 'custom']).default('5x5'),
-    width_mm: z.coerce.number().positive().optional(),
-    height_mm: z.coerce.number().positive().optional(),
+    width_mm: optPositiveNumber(),
+    height_mm: optPositiveNumber(),
     laminate: z.enum(['none', 'matte', 'glossy']).default('none'),
-    cut: z.enum(['die', 'precise', 'none']).default('die'),
+    cut: z.enum(['die', 'precise', 'none']).default('none'),
     quantity: z.coerce.number().int().positive().optional(),
     columns: z.coerce.number().int().min(1).max(10).optional(),
     rows_per_page: z.coerce.number().int().min(1).max(20).optional(),
-    gap_mm: z.coerce.number().min(0).max(30).optional(),
-    margin_mm: z.coerce.number().min(0).max(40).optional(),
+    gap_mm: optNonNegativeNumber(),
+    margin_mm: optNonNegativeNumber(),
     /* Parámetros específicos del flujo de stickers personalizados */
     material_format: z.enum(['full', 'half', 'custom']).default('full'),
-    material_width_mm: z.coerce.number().positive().optional(),
-    material_height_mm: z.coerce.number().positive().optional(),
-    sticker_width_mm: z.coerce.number().positive().optional(),
-    sticker_height_mm: z.coerce.number().positive().optional(),
+    material_width_mm: optPositiveNumber(),
+    material_height_mm: optPositiveNumber(),
+    sticker_width_mm: optPositiveNumber(),
+    sticker_height_mm: optPositiveNumber(),
   }),
 });
 

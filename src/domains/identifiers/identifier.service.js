@@ -1976,46 +1976,49 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
 
   const PDFDocument = require('pdfkit');
 
-  /* Parámetros de impresión de sticker */
   const sizePreset = query.size || '5x5';
   const laminate = query.laminate || 'none';
   const cut = query.cut || 'die';
   const quantity = Math.max(1, Math.min(1000, parseInt(query.quantity, 10) || 1));
 
-  const width_mm = query.width_mm ? parseFloat(query.width_mm) : null;
-  const height_mm = query.height_mm ? parseFloat(query.height_mm) : null;
+  const designId = query.design_id ? parseInt(query.design_id, 10) : null;
 
-  let stickerW = 5;
-  let stickerH = 5;
-  if (sizePreset === '5x5') { stickerW = 5; stickerH = 5; }
-  else if (sizePreset === '50x100') { stickerW = 50; stickerH = 100; }
-  else if (sizePreset === '100x100') { stickerW = 100; stickerH = 100; }
-  else if (width_mm && height_mm) { stickerW = width_mm; stickerH = height_mm; }
-
-  const columnsNum = Math.max(1, Math.min(10, parseInt(query.columns, 10) || 3));
-  const rowsNum = Math.max(1, Math.min(20, parseInt(query.rows_per_page, 10) || 5));
-  const gap_mm = Math.max(0, Math.min(30, parseFloat(query.gap_mm) || 8));
-  const margin_mm = Math.max(0, Math.min(40, parseFloat(query.margin_mm) || 12));
+  // Colores de marca TU QR TE CUIDA
+  const BRAND_DARK = '#7a1f2b';
+  const BRAND_ACCENT = '#b03a4e';
 
   const MM_TO_PT = 2.834645669;
   const pageW = 210 * MM_TO_PT;
   const pageH = 297 * MM_TO_PT;
-  const gapPt = gap_mm * MM_TO_PT;
-  const marginPt = margin_mm * MM_TO_PT;
+  const marginPt = 12 * MM_TO_PT;
   const usableW = pageW - 2 * marginPt;
   const usableH = pageH - 2 * marginPt;
 
-  const cellW = stickerW * MM_TO_PT;
-  const cellH = stickerH * MM_TO_PT;
-  const maxCellW = (usableW - (columnsNum - 1) * gapPt) / columnsNum;
-  const maxCellH = (usableH - (rowsNum - 1) * gapPt) / rowsNum;
-  const cellPt = Math.min(cellW, cellH, maxCellW, maxCellH);
+  // Sticker fijo 50 × 50 mm
+  const stickerW = 50 * MM_TO_PT;
+  const stickerH = 50 * MM_TO_PT;
+  const gapMm = 3;
+  const gapPt = gapMm * MM_TO_PT;
 
-  const headerHeight = 40 * MM_TO_PT;
-  const footerHeight = 20 * MM_TO_PT;
-  const contentTop = marginPt + headerHeight;
-  const contentBottom = pageH - marginPt - footerHeight;
-  const usableContentH = contentBottom - contentTop;
+  // Máximo 10 stickers por página (5 QR × 2 copias)
+  const maxCols = Math.max(1, Math.floor((usableW + gapPt) / (stickerW + gapPt)));
+  const maxRows = Math.max(1, Math.floor((usableH + gapPt) / (stickerH + gapPt)));
+  const maxStickersPerPage = Math.min(10, maxCols * maxRows);
+
+  // Cargar diseño si se especifica
+  let designImage = null;
+  let designName = 'Sin diseño';
+  if (designId) {
+    const [designRows] = await db.query(
+      'SELECT id, name, image_url FROM product_designs WHERE id = ? AND is_available = 1 LIMIT 1',
+      [designId]
+    );
+    if (designRows.length > 0) {
+      designName = designRows[0].name;
+      const designImageUrl = query.design_image_url || designRows[0].image_url;
+      designImage = await fetchImageBuffer(designImageUrl);
+    }
+  }
 
   const doc = new PDFDocument({ size: 'A4', layout: 'portrait', margin: 0 });
   const buffers = [];
@@ -2023,86 +2026,107 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const end = new Promise((resolve) => doc.on('end', resolve));
 
   res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', `attachment; filename="stickers-${stickerW}x${stickerH}mm-${cut}-${laminate}.pdf"`);
+  const safeName = designName.replace(/[^a-z0-9]/gi, '_');
+  res.set('Content-Disposition', `attachment; filename="TUQR_TE_CUIDA_Stickers_${safeName}.pdf"`);
   res.set('Cache-Control', 'private, no-store');
 
   doc.pipe(res);
-
-  const laminateText = laminate === 'none' ? 'Sin laminar' : laminate === 'matte' ? 'Laminado mate' : 'Laminado brillante';
-  const cutText = cut === 'die' ? 'Troquel' : cut === 'precise' ? 'Precorte' : 'Sin corte';
 
   const now = new Date();
   const dateStr = now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
 
   const drawHeader = (pageNum, totalPages) => {
-    doc.fillColor('#0b1016');
-    doc.fontSize(16).font('Helvetica-Bold').text('TU QR TE CUIDA', marginPt, marginPt, { align: 'left' });
-    doc.fontSize(9).font('Helvetica').text('Exportación de códigos QR', marginPt, marginPt + 14, { align: 'left' });
-    doc.fontSize(8).fillColor('#666666').text(
-      `Fecha: ${dateStr} ${timeStr}   |   QR totales: ${rows.length}   |   Tamaño: ${stickerW}×${stickerH} mm   |   Acabado: ${laminateText}   |   Corte: ${cutText}`,
-      marginPt, marginPt + 26, { align: 'left', width: usableW }
-    );
-    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, marginPt + headerHeight - 2).lineTo(pageW - marginPt, marginPt + headerHeight - 2).stroke();
+    doc.fillColor(BRAND_DARK);
+    doc.rect(0, 0, pageW, 55 * MM_TO_PT).fill();
+    doc.fillColor(BRAND_ACCENT);
+    doc.rect(0, 55 * MM_TO_PT - 4, pageW, 4).fill();
+    doc.fillColor('#ffffff');
+    doc.fontSize(17).font('Helvetica-Bold').text('TU QR TE CUIDA', marginPt, 14, { align: 'left' });
+    doc.fontSize(10).font('Helvetica').fillColor('#ffffff').text('Exportación de stickers QR', marginPt, 32, { align: 'left' });
+    doc.fontSize(7).fillColor('#e8dede').text(`Fecha: ${dateStr} ${timeStr}`, pageW - marginPt - 130, 14, { align: 'right', width: 130 });
+    doc.fontSize(7).fillColor('#e8dede').text(`QRs: ${rows.length}  |  Diseño: ${designName}`, pageW - marginPt - 130, 26, { align: 'right', width: 130 });
+    doc.fontSize(7).fillColor('#e8dede').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 130, 38, { align: 'right', width: 130 });
   };
 
   const drawFooter = (pageNum, totalPages) => {
-    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, pageH - marginPt + 2).lineTo(pageW - marginPt, pageH - marginPt + 2).stroke();
-    doc.fontSize(7).fillColor('#999999').font('Helvetica').text(
-      `Página ${pageNum} de ${totalPages}`,
-      pageW - marginPt - 60, pageH - marginPt + 6, { align: 'right', width: 60 }
-    );
-    doc.fontSize(7).fillColor('#999999').font('Helvetica').text(
-      'TU QR TE CUIDA — Exportación administrativa',
-      marginPt, pageH - marginPt + 6, { align: 'left', width: 200 }
+    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, pageH - 20 * MM_TO_PT + 2).lineTo(pageW - marginPt, pageH - 20 * MM_TO_PT + 2).stroke();
+    doc.fillColor('#666666').fontSize(7).font('Helvetica').text('TU QR TE CUIDA — Identificación de emergencia', marginPt, pageH - 20 * MM_TO_PT + 8, { align: 'left', width: 200 });
+    doc.fillColor('#666666').fontSize(7).font('Helvetica').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 60, pageH - 20 * MM_TO_PT + 8, { align: 'right', width: 60 });
+  };
+
+  const drawStickerCell = async (x, y, row) => {
+    // Fondo del diseño si existe
+    if (designImage) {
+      try {
+        doc.image(designImage, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
+      } catch {
+        doc.fillColor('#ffffff').rect(x, y, stickerW, stickerH).fill();
+      }
+    } else {
+      doc.fillColor('#ffffff').rect(x, y, stickerW, stickerH).fill();
+    }
+    doc.strokeColor('#e0e0e0').lineWidth(0.75).rect(x, y, stickerW, stickerH).stroke();
+
+    // QR centrado
+    try {
+      const png = await generateQrBuffer(row.value);
+      const qrImage = doc.openImage(png);
+      const qrSize = stickerW * 0.65;
+      doc.image(qrImage, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2 - 2, {
+        width: qrSize,
+        height: qrSize,
+      });
+    } catch (err) {
+      console.error('[QR PDF] Error dibujando QR:', err.message);
+    }
+
+    // Etiqueta del valor debajo del QR
+    doc.fillColor('#333333').fontSize(5).font('Helvetica-Bold').text(
+      `QR_${row.value}`,
+      x, y + stickerH - 6, { width: stickerW, align: 'center' }
     );
   };
 
-  // Calcular total de páginas necesarias
-  const stickersPerPage = columnsNum * rowsNum;
-  const totalPages = Math.ceil(Math.min(quantity, rows.length) / stickersPerPage);
+  // Cada QR se duplica (×2 stickers idénticos)
+  const stickers = [];
+  for (const row of rows) {
+    stickers.push({ qr: row, copy: 1 });
+    stickers.push({ qr: row, copy: 2 });
+  }
 
-  let index = 0;
-  const total = rows.length;
-  let printed = 0;
+  const totalStickers = Math.min(stickers.length, quantity * 2);
+  const totalPages = Math.ceil(totalStickers / maxStickersPerPage);
+  const cols = Math.min(maxCols, Math.ceil(Math.sqrt(maxStickersPerPage)));
+  const rowsPerPage = Math.ceil(maxStickersPerPage / cols);
+
+  let stickerIndex = 0;
   let pageNum = 1;
 
-  const drawPageContent = async () => {
+  while (stickerIndex < totalStickers) {
+    if (pageNum > 1) doc.addPage();
     drawHeader(pageNum, totalPages);
-    for (let r = 0; r < rowsNum && printed < quantity && index < total; r++) {
-      const y = contentTop + r * (cellPt + gapPt);
-      if (y + cellPt > contentBottom) break;
-      for (let c = 0; c < columnsNum && printed < quantity && index < total; c++) {
-        const x = marginPt + c * (cellPt + gapPt);
-        const row = rows[index % total];
-        try {
-          const png = await generateQrBuffer(row.value);
-          doc.image(png, x, y, { fit: [cellPt, cellPt], align: 'center', valign: 'center' });
-        } catch {
-          // Si falla el QR, dejar celda vacía
-        }
-        doc.fontSize(6).fillColor('#0b1016').text(row.value, x, y + cellPt + 1, {
-          width: cellPt,
-          align: 'center',
-        });
-        index += 1;
-        printed += 1;
+
+    const contentTop = marginPt + 55 * MM_TO_PT;
+    const contentBottom = pageH - marginPt - 20 * MM_TO_PT;
+
+    for (let r = 0; r < rowsPerPage && stickerIndex < totalStickers; r++) {
+      const y = contentTop + r * (stickerH + gapPt);
+      if (y + stickerH > contentBottom) break;
+      for (let c = 0; c < cols && stickerIndex < totalStickers; c++) {
+        const x = marginPt + c * (stickerW + gapPt);
+        await drawStickerCell(x, y, stickers[stickerIndex].qr);
+        stickerIndex += 1;
       }
     }
-    drawFooter(pageNum, totalPages);
-  };
 
-  while (printed < quantity && index < total) {
-    if (pageNum > 1) {
-      doc.addPage();
-    }
+    drawFooter(pageNum, totalPages);
     pageNum += 1;
-    await drawPageContent();
   }
 
   doc.end();
   await end;
-  return { sent: true, printed, size: `${stickerW}x${stickerH}mm`, laminate, cut };
+  return { sent: true, printed: totalStickers, size: '50x50mm', design_id: designId };
 };
 
 /* ───────── Crear QR sin usuario (disponible para asignación posterior) ───────── */
