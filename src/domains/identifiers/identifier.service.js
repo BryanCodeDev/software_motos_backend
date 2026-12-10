@@ -1627,9 +1627,11 @@ const exportQrsByIdsZip = async (qrIds, res) => {
 const fetchImageBuffer = async (url) => {
   if (!url) return null;
   try {
-    const httpModule = /^https:/i.test(url) ? require('https') : require('http');
+    // Resolver URLs relativas contra el host del backend
+    const fullUrl = url.startsWith('/') ? `${config.appUrl.replace(/\/+$/, '')}${url}` : url;
+    const httpModule = /^https:/i.test(fullUrl) ? require('https') : require('http');
     return await new Promise((resolve, reject) => {
-      httpModule.get(url, (response) => {
+      httpModule.get(fullUrl, (response) => {
         const chunks = [];
         response.on('data', (chunk) => chunks.push(chunk));
         response.on('end', () => resolve(Buffer.concat(chunks)));
