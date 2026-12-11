@@ -1,4 +1,5 @@
 const db = require('../../config/db');
+const config = require('../../config');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 
@@ -148,7 +149,8 @@ const generateIdentifierValue = () => {
 };
 
 const buildPublicUrl = (value) => {
-  return `${process.env.APP_URL || 'http://localhost:4000'}/e/${encodeURIComponent(value)}`;
+  const base = (config.frontendUrl || 'http://localhost:5173').replace(/\/+$/, '');
+  return `${base}/e/${encodeURIComponent(value)}`;
 };
 
 const generateUniqueValue = async (conn) => {
@@ -1044,10 +1046,9 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
   doc.pipe(res);
 
   const qrCache = new Map();
-  const baseUrl = process.env.APP_URL || 'http://localhost:4000';
   const loadQrImage = async (value) => {
     if (!qrCache.has(value)) {
-      qrCache.set(value, doc.openImage(await QRCode.toBuffer(`${baseUrl}/e/${encodeURIComponent(value)}`, { width: 1024, margin: 1 })));
+      qrCache.set(value, doc.openImage(await QRCode.toBuffer(buildPublicUrl(value), { width: 1024, margin: 1 })));
     }
     return qrCache.get(value);
   };
@@ -1250,7 +1251,7 @@ const downloadQr = async (req, res) => {
   if (!rows.length) {
     return res.status(404).json({ error: 'qr_not_found', status: 404 });
   }
-  const buffer = await QRCode.toBuffer(`${req.protocol}://${req.get('host')}/e/${encodeURIComponent(rows[0].value)}`, { width: 512, margin: 2 });
+  const buffer = await QRCode.toBuffer(buildPublicUrl(rows[0].value), { width: 512, margin: 2 });
   res.set('Content-Type', 'image/png');
   res.set('Content-Disposition', `attachment; filename="qr-${rows[0].value}.png"`);
   return res.send(buffer);
