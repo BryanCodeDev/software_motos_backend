@@ -1863,8 +1863,10 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
     pageHeightMm = parseFloat(query.material_height_mm) || 500;
   }
 
-  const stickerWidthMm = 50;
-  const stickerHeightMm = 50;
+  // Tamaño de sticker: solo 5×5 cm o 6×6 cm (escala 1:1, tamaño real de impresión)
+  const stickerSizePreset = query.size || '5x5';
+  const stickerWidthMm = stickerSizePreset === '6x6' ? 60 : 50;
+  const stickerHeightMm = stickerSizePreset === '6x6' ? 60 : 50;
   const gapMm = Math.max(0, Math.min(30, parseFloat(query.gap_mm) || 3));
   const marginMm = Math.max(0, Math.min(40, parseFloat(query.margin_mm) || 12));
 
@@ -2126,13 +2128,15 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   }
 
   const MM = PDF_MM;
-
-  // Geometría A4 (stickers fijos 50 × 50 mm, escala 1:1)
   const pageW = 210 * MM;
   const pageH = 297 * MM;
   const marginPt = 12 * MM;
-  const stickerW = 50 * MM;
-  const stickerH = 50 * MM;
+
+  // Tamaño de sticker: solo 5×5 cm o 6×6 cm (escala 1:1, tamaño real de impresión)
+  const sizePreset = query.size || '5x5';
+  const stickerMm = sizePreset === '6x6' ? 60 : 50;
+  const stickerW = stickerMm * MM;
+  const stickerH = stickerMm * MM;
   const gapPt = 5 * MM;
   const cols = 3;
   const gridW = cols * stickerW + (cols - 1) * gapPt;
