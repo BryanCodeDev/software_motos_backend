@@ -802,8 +802,16 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
   let designBuf = null;
   let variant = null;
   if (designId) {
-    const { getVariant, loadStickerAsset } = require('../../modules/dentifiers/sticker-designs');
+    const { getVariant, loadStickerAsset, DESIGNS, COLORS } = require('../../modules/dentifiers/sticker-designs');
     variant = getVariant(designId, query.variant);
+    // Si no se especifica color, usa el primer variant disponible del diseño.
+    if (!variant) {
+      const design = DESIGNS.find((x) => x.id === designId);
+      if (design && design.variants.length) {
+        const first = design.variants[0];
+        variant = { ...first, design_id: design.id, design_name: design.name, color_label: (COLORS[first.color] || {}).label };
+      }
+    }
     if (!variant) {
       return { error: 'design_not_found', status: 404, detail: `El diseño ${designId} no existe en el color «${query.variant}»` };
     }
