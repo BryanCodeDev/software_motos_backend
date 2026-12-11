@@ -1,0 +1,214 @@
+{
+  "colors": {
+    "rojo": {
+      "label": "Rojo",
+      "hex": "#dc2626"
+    },
+    "azul": {
+      "label": "Azul",
+      "hex": "#2563eb"
+    },
+    "negro": {
+      "label": "Negro",
+      "hex": "#111827"
+    },
+    "morado": {
+      "label": "Morado",
+      "hex": "#7e3fb5"
+    },
+    "verde": {
+      "label": "Verde",
+      "hex": "#22a355"
+    },
+    "dorado": {
+      "label": "Dorado",
+      "hex": "#d4a017"
+    }
+  },
+  "designs": [
+    {
+      "id": 1,
+      "name": "Casco circular",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-1-rojo.jpeg",
+          "qr": {
+            "x": 0.5039,
+            "y": 0.3398,
+            "width": 0.3379,
+            "height": 0.3203
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-1-azul.jpeg",
+          "qr": {
+            "x": 0.5039,
+            "y": 0.3389,
+            "width": 0.3438,
+            "height": 0.3223
+          }
+        },
+        {
+          "color": "negro",
+          "file": "sticker-1-negro.jpeg",
+          "qr": {
+            "x": 0.5029,
+            "y": 0.3428,
+            "width": 0.332,
+            "height": 0.3135
+          }
+        },
+        {
+          "color": "morado",
+          "file": "sticker-1-morado.jpeg",
+          "qr": {
+            "x": 0.5039,
+            "y": 0.3359,
+            "width": 0.3506,
+            "height": 0.3281
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Casco escudo",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-2-rojo.jpeg",
+          "qr": {
+            "x": 0.501,
+            "y": 0.3037,
+            "width": 0.3643,
+            "height": 0.3223
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-2-azul.jpeg",
+          "qr": {
+            "x": 0.4961,
+            "y": 0.3105,
+            "width": 0.3535,
+            "height": 0.3115
+          }
+        },
+        {
+          "color": "negro",
+          "file": "sticker-2-negro.jpeg",
+          "qr": {
+            "x": 0.4932,
+            "y": 0.3193,
+            "width": 0.3486,
+            "height": 0.3076
+          }
+        },
+        {
+          "color": "morado",
+          "file": "sticker-2-morado.jpeg",
+          "qr": {
+            "x": 0.4951,
+            "y": 0.3125,
+            "width": 0.3555,
+            "height": 0.3135
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Corazón",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-3-rojo.jpeg",
+          "qr": {
+            "x": 0.3457,
+            "y": 0.3301,
+            "width": 0.3086,
+            "height": 0.3086
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-3-azul.jpeg",
+          "qr": {
+            "x": 0.332,
+            "y": 0.3164,
+            "width": 0.3359,
+            "height": 0.332
+          }
+        },
+        {
+          "color": "negro",
+          "file": "sticker-3-negro.jpeg",
+          "qr": {
+            "x": 0.3398,
+            "y": 0.3184,
+            "width": 0.3193,
+            "height": 0.3184
+          }
+        },
+        {
+          "color": "morado",
+          "file": "sticker-3-morado.jpeg",
+          "qr": {
+            "x": 0.332,
+            "y": 0.3506,
+            "width": 0.3359,
+            "height": 0.3301
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Mascota",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-4-rojo.jpeg",
+          "qr": {
+            "x": 0.3047,
+            "y": 0.2852,
+            "width": 0.3906,
+            "height": 0.3906
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-4-azul.jpeg",
+          "qr": {
+            "x": 0.2959,
+            "y": 0.2783,
+            "width": 0.4072,
+            "height": 0.4111
+          }
+        },
+        {
+          "color": "verde",
+          "file": "sticker-4-verde.jpeg",
+          "qr": {
+            "x": 0.2988,
+            "y": 0.2783,
+            "width": 0.4023,
+            "height": 0.4033
+          }
+        },
+        {
+          "color": "dorado",
+          "file": "sticker-4-dorado.jpeg",
+          "qr": {
+            "x": 0.3047,
+            "y": 0.2861,
+            "width": 0.3906,
+            "height": 0.3906
+          }
+        }
+      ]
+    }
+  ]
+}
