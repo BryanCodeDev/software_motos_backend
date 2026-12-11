@@ -471,24 +471,26 @@ const replaceIdentifier = async (req, res) => {
   const oldId = active[0].id;
 
   const conn = await db.getConnection();
+  let newId;
   try {
     await conn.query('START TRANSACTION');
     await conn.query(
       'UPDATE identifiers SET status = ?, replaced_by_id = NULL WHERE id = ? AND user_id = ?',
       ['replaced', oldId, userId]
     );
-    const result = await conn.query(
+    const [insertResult] = await conn.query(
       'INSERT INTO identifiers (user_id, profile_id, value, status, replaced_by_id) VALUES (?, ?, ?, ?, ?)',
       [userId, profile.id, value, 'active', oldId]
     );
+    newId = insertResult.insertId;
     await conn.query(
       'UPDATE identifiers SET replaced_by_id = ? WHERE id = ?',
-      [result.insertId, oldId]
+      [newId, oldId]
     );
     await conn.query('UPDATE emergency_profiles SET is_active = 1 WHERE id = ?', [profile.id]);
     await conn.query(
       'INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata, ip_address) VALUES (?, ?, ?, ?, ?, ?)',
-      [userId, 'identifier.replace', 'identifiers', String(result.insertId), JSON.stringify({ previous: oldId, value }), req.ip]
+      [userId, 'identifier.replace', 'identifiers', String(newId), JSON.stringify({ previous: oldId, value }), req.ip]
     );
     await conn.query('COMMIT');
   } catch (error) {
@@ -500,7 +502,7 @@ const replaceIdentifier = async (req, res) => {
 
   return res.json({
     identifier: {
-      id: result.insertId,
+      id: newId,
       value,
       status: 'active',
       qr_url: qrUrl,
@@ -1968,44 +1970,180 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
 };
 
 // ---------------------------------------------------------------------------
-// Exportación PDF original (comportamiento previo, mejorado con presentación profesional)
+// Exportación PDF original (estilo corporativo "Tu QR te Cuida")
 // Cada sticker usa el diseño asignado individualmente a su QR.
 // ---------------------------------------------------------------------------
+
+// ───────────────────── TEMA + HELPERS ─────────────────────
+
+// Paleta tomada de tailwind.config.js (brand borgoña + texto + bordes).
+const PDF_THEME = {
+  b50: '#fdf4f6',
+  b100: '#f7e3ea',
+  b200: '#efc7d4',
+  b300: '#f7a1b8',
+  b400: '#f0698f',
+  b500: '#9F1239',
+  b600: '#b5174a',
+  b700: '#7d0f2e',
+  b800: '#5c0b22',
+  b900: '#3f0617',
+  text: '#292024',
+  muted: '#666666',
+  line: '#e2e8f0',
+};
+const PDF_MM = 2.834645669;
+
+// Texto en una sola línea (evita saltos de página automáticos de pdfkit).
+const pdfText = (doc, str, x, y, opts = {}) =>
+  doc.text(String(str), x, y, { lineBreak: false, ...opts });
+
+// Recorta con "…" para que nunca se desborde de su columna.
+// Llamar DESPUÉS de fijar font() y fontSize().
+const fitPdfText = (doc, str, maxW) => {
+  let s = String(str);
+  if (doc.widthOfString(s) <= maxW) { return s; }
+  while (s.length > 1 && doc.widthOfString(`${s}…`) > maxW) { s = s.slice(0, -1); }
+  return `${s}…`;
+};
+
+// Emblema vectorial de marca (cuadro borgoña con "marcadores" de QR).
+const drawPdfEmblem = (doc, x, y, s) => {
+  doc.save();
+  doc.roundedRect(x, y, s, s, s * 0.22).fill(PDF_THEME.b500);
+  const f = s * 0.27;
+  const pad = s * 0.13;
+  const th = s * 0.055;
+  [
+    [x + pad, y + pad],
+    [x + s - pad - f, y + pad],
+    [x + pad, y + s - pad - f],
+  ].forEach(([cx, cy]) => {
+    doc.lineWidth(th).strokeColor('#ffffff').rect(cx + th / 2, cy + th / 2, f - th, f - th).stroke();
+    doc.rect(cx + f * 0.33, cy + f * 0.33, f * 0.34, f * 0.34).fill('#ffffff');
+  });
+  const d = s * 0.1;
+  [[0.58, 0.58], [0.74, 0.58], [0.58, 0.74], [0.74, 0.74]].forEach(([px, py]) => {
+    doc.rect(x + s * px - d / 2, y + s * py - d / 2, d, d).fill('#ffffff');
+  });
+  doc.restore();
+};
+
+// Encabezado + franja de resumen + pie. Se dibuja igual en TODAS las páginas.
+const drawPdfPageChrome = (doc, { pageW, pageH, marginPt, pageNum, totalPages, summary }) => {
+  const MM = PDF_MM;
+  const headerH = 32 * MM;
+  const stripeH = 1.6 * MM;
+
+  // 1) Banda superior: degradado de marca + rejilla técnica sutil (como .bg-grid del sitio)
+  const grad = doc.linearGradient(0, 0, pageW, headerH);
+  grad.stop(0, PDF_THEME.b900).stop(1, PDF_THEME.b700);
+  doc.rect(0, 0, pageW, headerH).fill(grad);
+
+  doc.save();
+  doc.rect(0, 0, pageW, headerH).clip();
+  doc.opacity(0.07).lineWidth(0.5).strokeColor('#ffffff');
+  for (let gx = 0; gx <= pageW; gx += 11 * MM) {
+    doc.moveTo(gx, 0).lineTo(gx, headerH).stroke();
+  }
+  for (let gy = 0; gy <= headerH; gy += 11 * MM) {
+    doc.moveTo(0, gy).lineTo(pageW, gy).stroke();
+  }
+  doc.restore();
+
+  // 2) Franja de acento
+  doc.rect(0, headerH, pageW, stripeH).fill(PDF_THEME.b500);
+  doc.rect(0, headerH, 42 * MM, stripeH).fill(PDF_THEME.b400);
+
+  // 3) Marca (izquierda)
+  const emb = 13 * MM;
+  const embY = (headerH - emb) / 2;
+  drawPdfEmblem(doc, marginPt, embY, emb);
+  const tx = marginPt + emb + 4 * MM;
+  doc.font('Helvetica-Bold').fontSize(17).fillColor('#ffffff');
+  pdfText(doc, 'TU QR TE CUIDA', tx, embY + 1.5 * MM, { characterSpacing: 1.2 });
+  doc.font('Helvetica').fontSize(7.5).fillColor(PDF_THEME.b200);
+  pdfText(doc, 'PERFIL DIGITAL DE EMERGENCIA', tx, embY + 9 * MM, { characterSpacing: 1.6 });
+
+  // 4) Título del documento (derecha)
+  const rw = 90 * MM;
+  const rx = pageW - marginPt - rw;
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#ffffff');
+  pdfText(doc, 'Exportación de stickers QR', rx, embY + 2.5 * MM, { width: rw, align: 'right' });
+  doc.font('Helvetica').fontSize(7.5).fillColor(PDF_THEME.b200);
+  pdfText(doc, 'Documento de producción · Uso interno', rx, embY + 9 * MM, { width: rw, align: 'right' });
+
+  // 5) Franja de resumen (4 columnas)
+  const stripY = headerH + stripeH;
+  const stripH = 14 * MM;
+  doc.rect(0, stripY, pageW, stripH).fill(PDF_THEME.b50);
+  doc.moveTo(0, stripY + stripH).lineTo(pageW, stripY + stripH)
+    .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+
+  const items = [
+    ['QR EXPORTADOS', summary.qrCount],
+    ['STICKERS (×2 POR QR)', summary.stickerCount],
+    ['DISEÑO', summary.designName],
+    ['GENERADO', summary.generatedAt],
+  ];
+  const colW = (pageW - 2 * marginPt) / items.length;
+  const innerPad = 4 * MM;
+  items.forEach(([label, value], i) => {
+    const cx = marginPt + i * colW;
+    const px = i > 0 ? cx + innerPad : cx;
+    if (i > 0) {
+      doc.moveTo(cx, stripY + 3 * MM).lineTo(cx, stripY + stripH - 3 * MM)
+        .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+    }
+    doc.font('Helvetica-Bold').fontSize(6).fillColor(PDF_THEME.b500);
+    pdfText(doc, label, px, stripY + 3.6 * MM, { characterSpacing: 1 });
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(PDF_THEME.text);
+    pdfText(doc, fitPdfText(doc, value, colW - innerPad - 2 * MM), px, stripY + 7.4 * MM);
+  });
+
+  // 6) Pie de página
+  const fy = pageH - 14 * MM;
+  doc.moveTo(marginPt, fy).lineTo(pageW - marginPt, fy)
+    .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+  doc.font('Helvetica-Bold').fontSize(7).fillColor(PDF_THEME.b700);
+  pdfText(doc, 'TU QR TE CUIDA', marginPt, fy + 3.5 * MM, { characterSpacing: 0.8 });
+  doc.font('Helvetica').fontSize(7).fillColor(PDF_THEME.muted);
+  pdfText(doc, 'Identificación de emergencia · tuqrcuida.com', marginPt + 29 * MM, fy + 3.5 * MM);
+  doc.font('Helvetica-Bold').fillColor(PDF_THEME.b700);
+  pdfText(doc, `Página ${pageNum} de ${totalPages}`, pageW - marginPt - 40 * MM, fy + 3.5 * MM, {
+    width: 40 * MM,
+    align: 'right',
+  });
+  doc.rect(0, pageH - 2 * MM, pageW, 2 * MM).fill(PDF_THEME.b500);
+};
+
+// ───────────────────── FUNCIÓN DE REEMPLAZO ─────────────────────
+
 const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const rows = await fetchQrsByIds(qrIds);
   if (rows.length === 0) {
     return { error: 'no_qrs', status: 404 };
   }
 
-  const PDFDocument = require('pdfkit');
+  const MM = PDF_MM;
 
-  const quantity = Math.max(1, Math.min(1000, parseInt(query.quantity, 10) || 1));
+  // Geometría A4 (stickers fijos 50 × 50 mm, escala 1:1)
+  const pageW = 210 * MM;
+  const pageH = 297 * MM;
+  const marginPt = 12 * MM;
+  const stickerW = 50 * MM;
+  const stickerH = 50 * MM;
+  const gapPt = 5 * MM;
+  const cols = 3;
+  const gridW = cols * stickerW + (cols - 1) * gapPt;
+  const gridX = (pageW - gridW) / 2;
+  const gridTop = 62 * MM;
+  const gridBottom = pageH - 18 * MM;
+  const rowsPerPage = Math.max(1, Math.floor((gridBottom - gridTop + gapPt) / (stickerH + gapPt)));
+  // Siempre par para que las 2 copias de un mismo QR no queden en páginas distintas.
+  const perPage = Math.max(2, Math.floor((cols * rowsPerPage) / 2) * 2);
 
-  // Colores de marca TU QR TE CUIDA
-  const BRAND_DARK = '#7a1f2b';
-  const BRAND_ACCENT = '#b03a4e';
-
-  const MM_TO_PT = 2.834645669;
-  const pageW = 210 * MM_TO_PT;
-  const pageH = 297 * MM_TO_PT;
-  const marginPt = 12 * MM_TO_PT;
-  const usableW = pageW - 2 * marginPt;
-  const usableH = pageH - 2 * marginPt;
-
-  // Sticker fijo 50 × 50 mm
-  const stickerW = 50 * MM_TO_PT;
-  const stickerH = 50 * MM_TO_PT;
-  const gapMm = 3;
-  const gapPt = gapMm * MM_TO_PT;
-
-  // Máximo 10 stickers por página (5 QR × 2 copias)
-  const maxCols = Math.max(1, Math.floor((usableW + gapPt) / (stickerW + gapPt)));
-  const maxRows = Math.max(1, Math.floor((usableH + gapPt) / (stickerH + gapPt)));
-  const maxStickersPerPage = Math.min(10, maxCols * maxRows);
-
-  // -------------------------------------------------------------------------
-  // Cargar diseños individuales: un Map de design_id -> { image, name }
-  // -------------------------------------------------------------------------
+  // Cargar diseños individuales por QR (caché por design_id). Solo URL de BD (no SSRF).
   const designMap = new Map();
   const designIds = new Set();
   for (const row of rows) {
@@ -2016,7 +2154,8 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   if (designIds.size > 0) {
     const didList = Array.from(designIds);
     const placeholders = didList.map(() => '?').join(',');
-    const [designRows] = await db.query(
+    // db.query devuelve rows directamente (no [rows]).
+    const designRows = await db.query(
       `SELECT id, name, image_url FROM product_designs WHERE id IN (${placeholders}) AND is_available = 1`,
       didList
     );
@@ -2033,81 +2172,6 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
     }
   }
 
-  const doc = new PDFDocument({ size: 'A4', layout: 'portrait', margin: 0 });
-  const buffers = [];
-  doc.on('data', (b) => buffers.push(b));
-  const end = new Promise((resolve) => doc.on('end', resolve));
-
-  res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', 'attachment; filename="TUQR_TE_CUIDA_Stickers.pdf"');
-  res.set('Cache-Control', 'private, no-store');
-
-  doc.pipe(res);
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
-  const timeStr = now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
-
-  const drawHeader = (pageNum, totalPages) => {
-    doc.fillColor(BRAND_DARK);
-    doc.rect(0, 0, pageW, 55 * MM_TO_PT).fill();
-    doc.fillColor(BRAND_ACCENT);
-    doc.rect(0, 55 * MM_TO_PT - 4, pageW, 4).fill();
-    doc.fillColor('#ffffff');
-    doc.fontSize(17).font('Helvetica-Bold').text('TU QR TE CUIDA', marginPt, 14, { align: 'left' });
-    doc.fontSize(10).font('Helvetica').fillColor('#ffffff').text('Exportación de stickers QR', marginPt, 32, { align: 'left' });
-    doc.fontSize(7).fillColor('#e8dede').text(`Fecha: ${dateStr} ${timeStr}`, pageW - marginPt - 130, 14, { align: 'right', width: 130 });
-    doc.fontSize(7).fillColor('#e8dede').text(`QRs: ${rows.length}`, pageW - marginPt - 130, 26, { align: 'right', width: 130 });
-    doc.fontSize(7).fillColor('#e8dede').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 130, 38, { align: 'right', width: 130 });
-  };
-
-  const drawFooter = (pageNum, totalPages) => {
-    doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(marginPt, pageH - 20 * MM_TO_PT + 2).lineTo(pageW - marginPt, pageH - 20 * MM_TO_PT + 2).stroke();
-    doc.fillColor('#666666').fontSize(7).font('Helvetica').text('TU QR TE CUIDA — Identificación de emergencia', marginPt, pageH - 20 * MM_TO_PT + 8, { align: 'left', width: 200 });
-    doc.fillColor('#666666').fontSize(7).font('Helvetica').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 60, pageH - 20 * MM_TO_PT + 8, { align: 'right', width: 60 });
-  };
-
-  // Obtener diseño para un QR específico
-  const getDesignForQr = (row) => {
-    const did = row.identifier_design_id || row.order_design_id;
-    return did ? designMap.get(did) : null;
-  };
-
-  const drawStickerCell = async (x, y, row) => {
-    const design = getDesignForQr(row);
-
-    // Fondo del diseño si existe
-    if (design && design.image) {
-      try {
-        doc.image(design.image, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
-      } catch {
-        doc.fillColor('#ffffff').rect(x, y, stickerW, stickerH).fill();
-      }
-    } else {
-      doc.fillColor('#ffffff').rect(x, y, stickerW, stickerH).fill();
-    }
-    doc.strokeColor('#e0e0e0').lineWidth(0.75).rect(x, y, stickerW, stickerH).stroke();
-
-    // QR centrado
-    try {
-      const png = await generateQrBuffer(row.value);
-      const qrImage = doc.openImage(png);
-      const qrSize = stickerW * 0.65;
-      doc.image(qrImage, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2 - 2, {
-        width: qrSize,
-        height: qrSize,
-      });
-    } catch {
-      // QR no dibujado, continuar con el siguiente
-    }
-
-    // Etiqueta del valor debajo del QR
-    doc.fillColor('#333333').fontSize(5).font('Helvetica-Bold').text(
-      `QR_${row.value}`,
-      x, y + stickerH - 6, { width: stickerW, align: 'center' }
-    );
-  };
-
   // Cada QR se duplica (×2 stickers idénticos)
   const stickers = [];
   for (const row of rows) {
@@ -2115,33 +2179,145 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
     stickers.push({ qr: row, copy: 2 });
   }
 
-  const totalStickers = Math.min(stickers.length, quantity * 2);
-  const totalPages = Math.ceil(totalStickers / maxStickersPerPage);
-  const cols = Math.min(maxCols, Math.ceil(Math.sqrt(maxStickersPerPage)));
-  const rowsPerPage = Math.ceil(maxStickersPerPage / cols);
+  const requestedQty = parseInt(query.quantity, 10);
+  const totalStickers = Number.isFinite(requestedQty) && requestedQty > 0
+    ? Math.min(stickers.length, Math.min(1000, requestedQty) * 2)
+    : stickers.length;
+  const totalPages = Math.max(1, Math.ceil(totalStickers / perPage));
 
-  let stickerIndex = 0;
-  let pageNum = 1;
+  const now = new Date();
 
-  while (stickerIndex < totalStickers) {
-    if (pageNum > 1) { doc.addPage(); }
-    drawHeader(pageNum, totalPages);
+  // Nombre del diseño para el resumen (uno, varios o sin diseño)
+  const designNames = new Set();
+  for (const row of rows) {
+    const did = row.identifier_design_id || row.order_design_id;
+    if (did) {
+      const d = designMap.get(did);
+      if (d) { designNames.add(d.name); }
+    }
+  }
+  const designName =
+    designNames.size === 0 ? 'Sin diseño'
+      : designNames.size === 1 ? Array.from(designNames)[0]
+      : 'Varios diseños';
 
-    const contentTop = marginPt + 55 * MM_TO_PT;
-    const contentBottom = pageH - marginPt - 20 * MM_TO_PT;
+  const summary = {
+    qrCount: rows.length,
+    stickerCount: totalStickers,
+    designName,
+    generatedAt: `${now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`,
+  };
 
-    for (let r = 0; r < rowsPerPage && stickerIndex < totalStickers; r++) {
-      const y = contentTop + r * (stickerH + gapPt);
-      if (y + stickerH > contentBottom) { break; }
-      for (let c = 0; c < cols && stickerIndex < totalStickers; c++) {
-        const x = marginPt + c * (stickerW + gapPt);
-        await drawStickerCell(x, y, stickers[stickerIndex].qr);
-        stickerIndex += 1;
+  const doc = new PDFDocument({
+    size: 'A4',
+    layout: 'portrait',
+    margin: 0,
+    info: {
+      Title: 'Tu QR te Cuida — Exportación de stickers QR',
+      Author: 'MasterCode Company',
+      Subject: 'Documento de producción de stickers QR',
+    },
+  });
+  const end = new Promise((resolve) => doc.on('end', resolve));
+
+  res.set('Content-Type', 'application/pdf');
+  const safeName = designName.replace(/[^a-z0-9]/gi, '_');
+  res.set('Content-Disposition', `attachment; filename="TUQR_TE_CUIDA_Stickers_${safeName}.pdf"`);
+  res.set('Cache-Control', 'private, no-store');
+  doc.pipe(res);
+
+  // Caché de imágenes por URL (pdfkit las incrusta una vez y las reutiliza).
+  const imgCache = new Map();
+  const loadImg = async (url) => {
+    if (!url) { return null; }
+    if (imgCache.has(url)) { return imgCache.get(url); }
+    let img = null;
+    try {
+      const buf = await fetchImageBuffer(url);
+      if (buf) {
+        img = doc.openImage(buf); // pdfkit solo soporta JPG/PNG
+      }
+    } catch {
+      img = null;
+    }
+    imgCache.set(url, img);
+    return img;
+  };
+
+  const qrCache = new Map();
+  const loadQrImage = async (value) => {
+    if (!qrCache.has(value)) {
+      qrCache.set(value, doc.openImage(await generateQrBuffer(value)));
+    }
+    return qrCache.get(value);
+  };
+
+  const drawStickerCell = async (x, y, item) => {
+    const row = item.qr;
+
+    // Fondo blanco
+    doc.rect(x, y, stickerW, stickerH).fill('#ffffff');
+
+    // Diseño del sticker (fondo, detrás del QR)
+    const designUrl = row.design_image_url || null;
+    if (designUrl) {
+      try {
+        const dImg = await loadImg(designUrl);
+        if (dImg) {
+          doc.image(dImg, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
+        }
+      } catch {
+        // si falla el diseño, se mantiene el fondo blanco
       }
     }
 
-    drawFooter(pageNum, totalPages);
-    pageNum += 1;
+    // QR centrado encima del diseño
+    try {
+      const qrImg = await loadQrImage(row.value);
+      const qrSize = stickerW * 0.65;
+      doc.image(qrImg, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2, {
+        width: qrSize,
+        height: qrSize,
+      });
+    } catch {
+      // QR no dibujado, continuar con el siguiente
+    }
+
+    // Guía de contorno discreta
+    doc.lineWidth(0.6).strokeColor(PDF_THEME.b200).rect(x, y, stickerW, stickerH).stroke();
+    // Leyenda bajo el sticker
+    doc.font('Helvetica').fontSize(5).fillColor(PDF_THEME.muted);
+    pdfText(doc, `${row.value}  ·  copia ${item.copy}/2`, x, y + stickerH + 1.4 * MM, {
+      width: stickerW,
+      align: 'center',
+    });
+  };
+
+  for (let p = 0; p < totalPages; p++) {
+    if (p > 0) { doc.addPage(); }
+    drawPdfPageChrome(doc, { pageW, pageH, marginPt, pageNum: p + 1, totalPages, summary });
+
+    // Título de sección (eyebrow, como .eyebrow del sitio)
+    const ey = gridTop - 7 * MM;
+    doc.moveTo(gridX, ey + 2 * MM).lineTo(gridX + 6 * MM, ey + 2 * MM)
+      .lineWidth(1).strokeColor(PDF_THEME.b500).stroke();
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(PDF_THEME.b500);
+    pdfText(doc, 'STICKERS DE PRODUCCIÓN  ·  ESCALA 1:1  ·  50 × 50 mm', gridX + 9 * MM, ey + 0.6 * MM, {
+      characterSpacing: 1.2,
+    });
+
+    const start = p * perPage;
+    const stop = Math.min(start + perPage, totalStickers);
+    for (let i = start; i < stop; i++) {
+      const k = i - start;
+      const r = Math.floor(k / cols);
+      const c = k % cols;
+      await drawStickerCell(
+        gridX + c * (stickerW + gapPt),
+        gridTop + r * (stickerH + gapPt),
+        stickers[i]
+      );
+    }
   }
 
   doc.end();
