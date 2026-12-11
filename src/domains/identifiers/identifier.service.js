@@ -603,7 +603,7 @@ const linkQrToUser = async ({ qrId, userId, actorId, ipAddress }) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        'identifier.link_to_user',
+        'qr.link_to_user',
         'identifiers',
         String(qrId),
         JSON.stringify({ user_id: userId }),
@@ -650,7 +650,7 @@ const unlinkQrFromUser = async ({ qrId, actorId, ipAddress }) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        'identifier.unlink_from_user',
+        'qr.unlink_from_user',
         'identifiers',
         String(qrId),
         JSON.stringify({ previous_user_id: qr.user_id }),
@@ -688,10 +688,10 @@ const setQrPrintStatus = async ({ qrId, printStatus, actorId, ipAddress }) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        'identifier.print_status_change',
+        'qr.print_status_change',
         'identifiers',
         String(qrId),
-        JSON.stringify({ print_status: printStatus }),
+        JSON.stringify({ new_print_status: printStatus, previous_print_status: qrs[0].print_status }),
         ipAddress,
       ]
     );
@@ -731,7 +731,7 @@ const archiveQr = async ({ qrId, actorId, reason, ipAddress, force = false }) =>
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        'identifier.archive',
+        'qr.archive',
         'identifiers',
         String(qrId),
         JSON.stringify({ reason, force }),
@@ -772,7 +772,7 @@ const setQrStatus = async ({ qrId, status, actorId, ipAddress }) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        `identifier.status_${status}`,
+        `qr.status_${status}`,
         'identifiers',
         String(qrId),
         JSON.stringify({ status }),
@@ -812,7 +812,7 @@ const deleteQr = async ({ qrId, actorId, ipAddress, force = false }) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         actorId,
-        'identifier.delete',
+        'qr.delete',
         'identifiers',
         String(qrId),
         JSON.stringify({ value: qr.value, force }),
@@ -895,8 +895,37 @@ const exportQrsByIdsCsv = async (idList) => {
   return { csv: lines.join('\n') };
 };
 
-const exportQrsByIdsZip = (idList, res) => {
-  res.status(501).json({ error: 'zip_not_implemented', status: 501 });
+const exportQrsByIdsZip = async (idList, res) => {
+  if (!idList.length) {
+    res.status(400).json({ error: 'invalid_ids', code: 'invalid_ids' });
+    return { error: 'invalid_ids', status: 400 };
+  }
+  const rows = await fetchQrsByIds(idList);
+  if (!rows.length) {
+    res.status(404).json({ error: 'no_qrs', code: 'no_qrs' });
+    return { error: 'no_qrs', status: 404 };
+  }
+  const archiver = require('archiver');
+  const archive = archiver('zip', { zlib: { level: 9 } });
+  res.set('Content-Type', 'application/zip');
+  res.set('Content-Disposition', 'attachment; filename="qrs-produccion.zip"');
+  res.set('Cache-Control', 'private, no-store');
+  archive.pipe(res);
+  const csvResult = await exportQrsByIdsCsv(idList);
+  if (csvResult.csv) {
+    archive.append(csvResult.csv, { name: 'qrs.csv' });
+  }
+  for (const row of rows) {
+    const png = await QRCode.toBuffer(buildPublicUrl(row.value), { width: 512, margin: 2 });
+    archive.append(png, { name: `qr-${row.value}.png` });
+  }
+  const done = new Promise((resolve, reject) => {
+    archive.on('finish', resolve);
+    archive.on('error', reject);
+  });
+  await archive.finalize();
+  await done;
+  return { sent: true, count: rows.length };
 };
 
 const fetchQrsByIds = async (qrIds) => {
@@ -1227,6 +1256,101 @@ const downloadQr = async (req, res) => {
   return res.send(buffer);
 };
 
+const getIdentifierDetail = async (req, res) => {
+  const id = (req.validated && req.validated.params && req.validated.params.id) || req.params.id;
+  const rows = await db.query(
+    `SELECT i.id, i.value, i.status, i.print_status, i.activation_at, i.created_at,
+            i.design_id, i.package_id, i.order_id,
+            u.id AS user_id, u.email AS user_email,
+            o.order_number AS order_number, d.name AS design_name
+     FROM identifiers i
+     LEFT JOIN users u ON u.id = i.user_id
+     LEFT JOIN orders o ON o.id = i.order_id
+     LEFT JOIN product_designs d ON d.id = o.design_id
+     WHERE i.id = ? LIMIT 1`,
+    [id]
+  );
+  if (!rows.length) {
+    return res.status(404).json({ error: 'qr_not_found', code: 'qr_not_found' });
+  }
+  const r = rows[0];
+  const history = await db.query(
+    `SELECT id, action, metadata, created_at
+     FROM audit_logs
+     WHERE entity_type = 'identifiers' AND entity_id = ?
+     ORDER BY created_at DESC, id DESC LIMIT 100`,
+    [String(id)]
+  );
+  return res.json({
+    identifier: {
+      id: r.id,
+      value: r.value,
+      status: r.status,
+      print_status: r.print_status,
+      activation_at: r.activation_at,
+      created_at: r.created_at,
+      design_id: r.design_id,
+      package_id: r.package_id,
+      order_id: r.order_id,
+      qr_url: buildPublicUrl(r.value),
+      user: r.user_email ? { id: r.user_id, email: r.user_email } : null,
+      order: r.order_number ? { order_number: r.order_number, design_name: r.design_name } : null,
+    },
+    history,
+  });
+};
+
+const getQrImage = async (req, res) => {
+  const id = (req.validated && req.validated.params && req.validated.params.id) || req.params.id;
+  const rows = await db.query('SELECT value FROM identifiers WHERE id = ? LIMIT 1', [id]);
+  if (!rows.length) {
+    return res.status(404).json({ error: 'qr_not_found', code: 'qr_not_found' });
+  }
+  const buffer = await QRCode.toBuffer(buildPublicUrl(rows[0].value), { width: 512, margin: 2 });
+  res.set('Content-Type', 'image/png');
+  res.set('Cache-Control', 'private, no-store');
+  return res.send(buffer);
+};
+
+const parseIdList = (raw) =>
+  String(raw || '').split(',').map((x) => parseInt(x, 10)).filter((x) => Number.isFinite(x));
+
+const exportQrsCsv = async (req, res) => {
+  const idList = parseIdList(req.query && req.query.ids);
+  if (!idList.length) {
+    return res.status(400).json({ error: 'invalid_ids', code: 'invalid_ids' });
+  }
+  const result = await exportQrsByIdsCsv(idList);
+  if (result.error) {
+    return res.status(result.status || 500).json({ error: result.error, code: result.error });
+  }
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="qrs-produccion.csv"');
+  res.set('Cache-Control', 'private, no-store');
+  return res.send(result.csv);
+};
+
+const exportQrsZip = async (req, res) => {
+  const idList = parseIdList(req.query && req.query.ids);
+  if (!idList.length) {
+    return res.status(400).json({ error: 'invalid_ids', code: 'invalid_ids' });
+  }
+  return exportQrsByIdsZip(idList, res);
+};
+
+const exportQrsPdf = async (req, res) => {
+  const idList = parseIdList(req.query && req.query.ids);
+  if (!idList.length) {
+    return res.status(400).json({ error: 'invalid_ids', code: 'invalid_ids' });
+  }
+  const result = await exportQrsByIdsPdf(idList, res, req.query || {});
+  if (result && result.sent) { return; }
+  if (result && result.error) {
+    return res.status(result.status || 500).json({ error: result.error, code: result.error, detail: result.detail });
+  }
+  return;
+};
+
 const recordScan = async ({ identifierValue, result, ipHash, userAgent }) => {
   try {
     await db.query(
@@ -1268,6 +1392,11 @@ module.exports = {
   exportQrsByIdsPdf,
   fetchQrsByIds,
   getMyIdentifier,
+  getIdentifierDetail,
+  getQrImage,
+  exportQrsCsv,
+  exportQrsZip,
+  exportQrsPdf,
   deactivateIdentifier,
   replaceIdentifier,
   downloadQr,
