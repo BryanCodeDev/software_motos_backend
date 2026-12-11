@@ -4,6 +4,133 @@ const QRCode = require('qrcode');
 
 const MM = 2.8346456692913385;
 
+const PDF_THEME = {
+  b50: '#fdf4f6',
+  b100: '#f7e3ea',
+  b200: '#efc7d4',
+  b300: '#f7a1b8',
+  b400: '#f0698f',
+  b500: '#9F1239',
+  b600: '#b5174a',
+  b700: '#7d0f2e',
+  b800: '#5c0b22',
+  b900: '#3f0617',
+  text: '#292024',
+  muted: '#666666',
+  line: '#e2e8f0',
+};
+
+const pdfText = (doc, str, x, y, opts = {}) =>
+  doc.text(String(str), x, y, { lineBreak: false, ...opts });
+
+const fitPdfText = (doc, str, maxW) => {
+  let s = String(str);
+  if (doc.widthOfString(s) <= maxW) return s;
+  while (s.length > 1 && doc.widthOfString(`${s}…`) > maxW) s = s.slice(0, -1);
+  return `${s}…`;
+};
+
+const drawPdfEmblem = (doc, x, y, s) => {
+  doc.save();
+  doc.roundedRect(x, y, s, s, s * 0.22).fill(PDF_THEME.b500);
+  const f = s * 0.27;
+  const pad = s * 0.13;
+  const th = s * 0.055;
+  [
+    [x + pad, y + pad],
+    [x + s - pad - f, y + pad],
+    [x + pad, y + s - pad - f],
+  ].forEach(([cx, cy]) => {
+    doc.lineWidth(th).strokeColor('#ffffff').rect(cx + th / 2, cy + th / 2, f - th, f - th).stroke();
+    doc.rect(cx + f * 0.33, cy + f * 0.33, f * 0.34, f * 0.34).fill('#ffffff');
+  });
+  const d = s * 0.1;
+  [[0.58, 0.58], [0.74, 0.58], [0.58, 0.74], [0.74, 0.74]].forEach(([px, py]) => {
+    doc.rect(x + s * px - d / 2, y + s * py - d / 2, d, d).fill('#ffffff');
+  });
+  doc.restore();
+};
+
+const drawPdfPageChrome = (doc, { pageW, pageH, marginPt, pageNum, totalPages, summary }) => {
+  const headerH = 32 * MM;
+  const stripeH = 1.6 * MM;
+
+  const grad = doc.linearGradient(0, 0, pageW, headerH);
+  grad.stop(0, PDF_THEME.b900).stop(1, PDF_THEME.b700);
+  doc.rect(0, 0, pageW, headerH).fill(grad);
+
+  doc.save();
+  doc.rect(0, 0, pageW, headerH).clip();
+  doc.opacity(0.07).lineWidth(0.5).strokeColor('#ffffff');
+  for (let gx = 0; gx <= pageW; gx += 11 * MM) {
+    doc.moveTo(gx, 0).lineTo(gx, headerH).stroke();
+  }
+  for (let gy = 0; gy <= headerH; gy += 11 * MM) {
+    doc.moveTo(0, gy).lineTo(pageW, gy).stroke();
+  }
+  doc.restore();
+
+  doc.rect(0, headerH, pageW, stripeH).fill(PDF_THEME.b500);
+  doc.rect(0, headerH, 42 * MM, stripeH).fill(PDF_THEME.b400);
+
+  const emb = 13 * MM;
+  const embY = (headerH - emb) / 2;
+  drawPdfEmblem(doc, marginPt, embY, emb);
+  const tx = marginPt + emb + 4 * MM;
+  doc.font('Helvetica-Bold').fontSize(17).fillColor('#ffffff');
+  pdfText(doc, 'TU QR TE CUIDA', tx, embY + 1.5 * MM, { characterSpacing: 1.2 });
+  doc.font('Helvetica').fontSize(7.5).fillColor(PDF_THEME.b200);
+  pdfText(doc, 'PERFIL DIGITAL DE EMERGENCIA', tx, embY + 9 * MM, { characterSpacing: 1.6 });
+
+  const rw = 90 * MM;
+  const rx = pageW - marginPt - rw;
+  doc.font('Helvetica-Bold').fontSize(11).fillColor('#ffffff');
+  pdfText(doc, summary.docTitle || 'Exportación de stickers QR', rx, embY + 2.5 * MM, { width: rw, align: 'right' });
+  doc.font('Helvetica').fontSize(7.5).fillColor(PDF_THEME.b200);
+  pdfText(doc, 'Documento de producción · Uso interno', rx, embY + 9 * MM, { width: rw, align: 'right' });
+
+  const stripY = headerH + stripeH;
+  const stripH = 14 * MM;
+  doc.rect(0, stripY, pageW, stripH).fill(PDF_THEME.b50);
+  doc.moveTo(0, stripY + stripH).lineTo(pageW, stripY + stripH)
+    .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+
+  const items = [
+    ['QR EXPORTADOS', summary.qrCount],
+    [summary.stickerLabel || 'STICKERS (×2 POR QR)', summary.stickerCount],
+    ['DISEÑO', summary.designName],
+    ['GENERADO', summary.generatedAt],
+  ];
+  const colW = (pageW - 2 * marginPt) / items.length;
+  const innerPad = 4 * MM;
+  items.forEach(([label, value], i) => {
+    const cx = marginPt + i * colW;
+    const px = i > 0 ? cx + innerPad : cx;
+    if (i > 0) {
+      doc.moveTo(cx, stripY + 3 * MM).lineTo(cx, stripY + stripH - 3 * MM)
+        .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+    }
+    doc.font('Helvetica-Bold').fontSize(6).fillColor(PDF_THEME.b500);
+    pdfText(doc, label, px, stripY + 3.6 * MM, { characterSpacing: 1 });
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(PDF_THEME.text);
+    pdfText(doc, fitPdfText(doc, value, colW - innerPad - 2 * MM), px, stripY + 7.4 * MM);
+  });
+
+  const fy = pageH - 14 * MM;
+  doc.moveTo(marginPt, fy).lineTo(pageW - marginPt, fy)
+    .lineWidth(0.5).strokeColor(PDF_THEME.b200).stroke();
+  doc.font('Helvetica-Bold').fontSize(7).fillColor(PDF_THEME.b700);
+  pdfText(doc, 'TU QR TE CUIDA', marginPt, fy + 3.5 * MM, { characterSpacing: 0.8 });
+  doc.font('Helvetica').fontSize(7).fillColor(PDF_THEME.muted);
+  pdfText(doc, 'Identificación de emergencia · tuqrcuida.com', marginPt + 29 * MM, fy + 3.5 * MM);
+  doc.font('Helvetica-Bold').fillColor(PDF_THEME.b700);
+  pdfText(doc, `Página ${pageNum} de ${totalPages}`, pageW - marginPt - 40 * MM, fy + 3.5 * MM, {
+    width: 40 * MM,
+    align: 'right',
+  });
+  doc.rect(0, pageH - 2 * MM, pageW, 2 * MM).fill(PDF_THEME.b500);
+};
+
 const RESERVATION_TTL_MINUTES = parseInt(
   process.env.QR_RESERVATION_TTL_MINUTES || '30',
   10
@@ -891,7 +1018,7 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
   const baseUrl = process.env.APP_URL || 'http://localhost:4000';
   const loadQrImage = async (value) => {
     if (!qrCache.has(value)) {
-      qrCache.set(value, doc.openImage(await QRCode.toBuffer(`${baseUrl}/e/${encodeURIComponent(value)}`, { width: 512, margin: 2 })));
+      qrCache.set(value, doc.openImage(await QRCode.toBuffer(`${baseUrl}/e/${encodeURIComponent(value)}`, { width: 1024, margin: 1 })));
     }
     return qrCache.get(value);
   };
@@ -914,32 +1041,19 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
         const bw = dw * pos.width;
         const bh = dh * pos.height;
         doc.roundedRect(bx, by, bw, bh, Math.min(bw, bh) * 0.06).fill('#ffffff');
-        const pad = Math.min(bw, bh) * 0.05;
+        const pad = Math.min(bw, bh) * 0.015;
         const qrSize = Math.min(bw, bh) - pad * 2;
         doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
       } else {
-        const qrSize = stickerW * 0.82;
+        const padPt = 2 * MM;
+        const qrSize = stickerW - padPt * 2;
         doc.image(qrImg, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2, { width: qrSize, height: qrSize });
       }
     } catch {}
-    doc.lineWidth(0.6).strokeColor('#cbd5e1').rect(x, y, stickerW, stickerH).stroke();
-    doc.font('Helvetica').fontSize(5).fillColor('#64748b');
+    doc.lineWidth(0.6).strokeColor(PDF_THEME.b200).rect(x, y, stickerW, stickerH).stroke();
+    doc.font('Helvetica').fontSize(5).fillColor(PDF_THEME.muted);
     const legend = copies === 2 ? `${row.value}  ·  copia ${item.copy}/2` : row.value;
-    doc.text(legend, x, y + stickerH + 1.4 * MM, { width: stickerW, align: 'center' });
-  };
-
-  const pdfText = (document, text, x, y, opts = {}) => {
-    document.font('Helvetica').fontSize(opts.fontSize || 7).fillColor(opts.fillColor || '#000');
-    document.text(text, x, y, opts);
-  };
-
-  const drawPdfPageChrome = (document, { pageW, pageH, marginPt, pageNum, totalPages, summary }) => {
-    document.font('Helvetica-Bold').fontSize(10).fillColor('#1e293b');
-    document.text(summary.docTitle || 'Exportación de QR', marginPt, marginPt);
-    document.font('Helvetica').fontSize(7).fillColor('#64748b');
-    document.text(`${summary.qrCount} QR · ${summary.stickerCount} stickers · ${summary.generatedAt}`, marginPt, marginPt + 14);
-    document.font('Helvetica').fontSize(8).fillColor('#94a3b8');
-    document.text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 60, pageH - marginPt + 5, { align: 'right' });
+    pdfText(doc, legend, x, y + stickerH + 1.4 * MM, { width: stickerW, align: 'center' });
   };
 
   for (let p = 0; p < totalPages; p++) {
@@ -948,8 +1062,8 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
 
     const ey = gridTop - 7 * MM;
     doc.moveTo(gridX, ey + 2 * MM).lineTo(gridX + 6 * MM, ey + 2 * MM)
-      .lineWidth(1).strokeColor('#2563eb').stroke();
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#2563eb');
+      .lineWidth(1).strokeColor(PDF_THEME.b500).stroke();
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(PDF_THEME.b500);
     pdfText(
       doc,
       `${qrOnly ? 'CÓDIGOS QR' : 'STICKERS DE PRODUCCIÓN'}  ·  ESCALA 1:1  ·  ${stickerMm} × ${stickerMm} mm`,
