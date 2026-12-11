@@ -621,7 +621,7 @@ const escCsv = (v) => {
 };
 
 const formatDateCsv = (d) => {
-  if (!d) return '';
+  if (!d) { return ''; }
   try {
     return new Date(d).toISOString().slice(0, 19).replace('T', ' ');
   } catch {
@@ -1513,10 +1513,12 @@ const fetchQrsByIds = async (qrIds) => {
     `SELECT i.id, i.user_id, i.value, i.status, i.activation_at, i.print_status, i.created_at, i.updated_at, i.order_id,
             i.design_id AS identifier_design_id,
             u.email, u.role,
-            o.order_number, o.design_id, o.design_name, o.sticker_quantity
+            o.order_number, o.design_id AS order_design_id, o.design_name, o.sticker_quantity,
+            pd.image_url AS design_image_url, pd.name AS design_name_from_table
      FROM identifiers i
      LEFT JOIN users u ON u.id = i.user_id
      LEFT JOIN orders o ON o.id = i.order_id
+     LEFT JOIN product_designs pd ON pd.id = i.design_id
      WHERE i.id IN (${placeholders})
      ORDER BY i.created_at DESC`,
     qrIds
@@ -1625,7 +1627,7 @@ const exportQrsByIdsZip = async (qrIds, res) => {
 // Utilidad: descargar imagen desde URL (para diseños de stickers)
 // ---------------------------------------------------------------------------
 const fetchImageBuffer = async (url) => {
-  if (!url) return null;
+  if (!url) { return null; }
   try {
     // Resolver URLs relativas contra el host del backend
     const fullUrl = url.startsWith('/') ? `${config.appUrl.replace(/\/+$/, '')}${url}` : url;
@@ -1686,7 +1688,7 @@ const generateStickerPdf = async ({
   const designImageBuffer = await fetchImageBuffer(design.image_url);
 
   for (let p = 0; p < pages.length; p++) {
-    if (p > 0) doc.addPage();
+    if (p > 0) { doc.addPage(); }
 
     const stickers = pages[p];
     const stickerCount = stickers.length;
@@ -1863,8 +1865,6 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
   const stickerHeightMm = 50;
   const gapMm = Math.max(0, Math.min(30, parseFloat(query.gap_mm) || 3));
   const marginMm = Math.max(0, Math.min(40, parseFloat(query.margin_mm) || 12));
-  const laminate = query.laminate || 'none';
-  const cut = query.cut || 'none';
 
   // Calcular si al menos un sticker cabe
   const usableW = pageWidthMm - 2 * marginMm;
@@ -1969,6 +1969,7 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
 
 // ---------------------------------------------------------------------------
 // Exportación PDF original (comportamiento previo, mejorado con presentación profesional)
+// Cada sticker usa el diseño asignado individualmente a su QR.
 // ---------------------------------------------------------------------------
 const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const rows = await fetchQrsByIds(qrIds);
@@ -1978,12 +1979,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
 
   const PDFDocument = require('pdfkit');
 
-  const sizePreset = query.size || '5x5';
-  const laminate = query.laminate || 'none';
-  const cut = query.cut || 'die';
   const quantity = Math.max(1, Math.min(1000, parseInt(query.quantity, 10) || 1));
-
-  const designId = query.design_id ? parseInt(query.design_id, 10) : null;
 
   // Colores de marca TU QR TE CUIDA
   const BRAND_DARK = '#7a1f2b';
@@ -2007,18 +2003,33 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const maxRows = Math.max(1, Math.floor((usableH + gapPt) / (stickerH + gapPt)));
   const maxStickersPerPage = Math.min(10, maxCols * maxRows);
 
-  // Cargar diseño si se especifica
-  let designImage = null;
-  let designName = 'Sin diseño';
-  if (designId) {
+  // -------------------------------------------------------------------------
+  // Cargar diseños individuales: un Map de design_id -> { image, name }
+  // -------------------------------------------------------------------------
+  const designMap = new Map();
+  const designIds = new Set();
+  for (const row of rows) {
+    const did = row.identifier_design_id || row.order_design_id;
+    if (did) { designIds.add(did); }
+  }
+
+  if (designIds.size > 0) {
+    const didList = Array.from(designIds);
+    const placeholders = didList.map(() => '?').join(',');
     const [designRows] = await db.query(
-      'SELECT id, name, image_url FROM product_designs WHERE id = ? AND is_available = 1 LIMIT 1',
-      [designId]
+      `SELECT id, name, image_url FROM product_designs WHERE id IN (${placeholders}) AND is_available = 1`,
+      didList
     );
-    if (designRows.length > 0) {
-      designName = designRows[0].name;
-      const designImageUrl = query.design_image_url || designRows[0].image_url;
-      designImage = await fetchImageBuffer(designImageUrl);
+    for (const d of designRows) {
+      let img = null;
+      if (d.image_url) {
+        try {
+          img = await fetchImageBuffer(d.image_url);
+        } catch {
+          img = null;
+        }
+      }
+      designMap.set(d.id, { image: img, name: d.name });
     }
   }
 
@@ -2028,8 +2039,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   const end = new Promise((resolve) => doc.on('end', resolve));
 
   res.set('Content-Type', 'application/pdf');
-  const safeName = designName.replace(/[^a-z0-9]/gi, '_');
-  res.set('Content-Disposition', `attachment; filename="TUQR_TE_CUIDA_Stickers_${safeName}.pdf"`);
+  res.set('Content-Disposition', 'attachment; filename="TUQR_TE_CUIDA_Stickers.pdf"');
   res.set('Cache-Control', 'private, no-store');
 
   doc.pipe(res);
@@ -2047,7 +2057,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
     doc.fontSize(17).font('Helvetica-Bold').text('TU QR TE CUIDA', marginPt, 14, { align: 'left' });
     doc.fontSize(10).font('Helvetica').fillColor('#ffffff').text('Exportación de stickers QR', marginPt, 32, { align: 'left' });
     doc.fontSize(7).fillColor('#e8dede').text(`Fecha: ${dateStr} ${timeStr}`, pageW - marginPt - 130, 14, { align: 'right', width: 130 });
-    doc.fontSize(7).fillColor('#e8dede').text(`QRs: ${rows.length}  |  Diseño: ${designName}`, pageW - marginPt - 130, 26, { align: 'right', width: 130 });
+    doc.fontSize(7).fillColor('#e8dede').text(`QRs: ${rows.length}`, pageW - marginPt - 130, 26, { align: 'right', width: 130 });
     doc.fontSize(7).fillColor('#e8dede').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 130, 38, { align: 'right', width: 130 });
   };
 
@@ -2057,11 +2067,19 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
     doc.fillColor('#666666').fontSize(7).font('Helvetica').text(`Página ${pageNum} de ${totalPages}`, pageW - marginPt - 60, pageH - 20 * MM_TO_PT + 8, { align: 'right', width: 60 });
   };
 
+  // Obtener diseño para un QR específico
+  const getDesignForQr = (row) => {
+    const did = row.identifier_design_id || row.order_design_id;
+    return did ? designMap.get(did) : null;
+  };
+
   const drawStickerCell = async (x, y, row) => {
+    const design = getDesignForQr(row);
+
     // Fondo del diseño si existe
-    if (designImage) {
+    if (design && design.image) {
       try {
-        doc.image(designImage, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
+        doc.image(design.image, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
       } catch {
         doc.fillColor('#ffffff').rect(x, y, stickerW, stickerH).fill();
       }
@@ -2079,8 +2097,8 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
         width: qrSize,
         height: qrSize,
       });
-    } catch (err) {
-      console.error('[QR PDF] Error dibujando QR:', err.message);
+    } catch {
+      // QR no dibujado, continuar con el siguiente
     }
 
     // Etiqueta del valor debajo del QR
@@ -2106,7 +2124,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   let pageNum = 1;
 
   while (stickerIndex < totalStickers) {
-    if (pageNum > 1) doc.addPage();
+    if (pageNum > 1) { doc.addPage(); }
     drawHeader(pageNum, totalPages);
 
     const contentTop = marginPt + 55 * MM_TO_PT;
@@ -2114,7 +2132,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
 
     for (let r = 0; r < rowsPerPage && stickerIndex < totalStickers; r++) {
       const y = contentTop + r * (stickerH + gapPt);
-      if (y + stickerH > contentBottom) break;
+      if (y + stickerH > contentBottom) { break; }
       for (let c = 0; c < cols && stickerIndex < totalStickers; c++) {
         const x = marginPt + c * (stickerW + gapPt);
         await drawStickerCell(x, y, stickers[stickerIndex].qr);
@@ -2128,7 +2146,7 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
 
   doc.end();
   await end;
-  return { sent: true, printed: totalStickers, size: '50x50mm', design_id: designId };
+  return { sent: true, printed: totalStickers, size: '50x50mm' };
 };
 
 /* ───────── Crear QR sin usuario (disponible para asignación posterior) ───────── */
