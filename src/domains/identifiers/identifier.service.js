@@ -2230,24 +2230,6 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
   res.set('Cache-Control', 'private, no-store');
   doc.pipe(res);
 
-  // Caché de imágenes por URL (pdfkit las incrusta una vez y las reutiliza).
-  const imgCache = new Map();
-  const loadImg = async (url) => {
-    if (!url) { return null; }
-    if (imgCache.has(url)) { return imgCache.get(url); }
-    let img = null;
-    try {
-      const buf = await fetchImageBuffer(url);
-      if (buf) {
-        img = doc.openImage(buf); // pdfkit solo soporta JPG/PNG
-      }
-    } catch {
-      img = null;
-    }
-    imgCache.set(url, img);
-    return img;
-  };
-
   const qrCache = new Map();
   const loadQrImage = async (value) => {
     if (!qrCache.has(value)) {
@@ -2258,20 +2240,20 @@ const exportQrsByIdsPdfOriginal = async (qrIds, res, query = {}) => {
 
   const drawStickerCell = async (x, y, item) => {
     const row = item.qr;
+    const did = row.identifier_design_id || row.order_design_id;
 
     // Fondo blanco
     doc.rect(x, y, stickerW, stickerH).fill('#ffffff');
 
-    // Diseño del sticker (fondo, detrás del QR)
-    const designUrl = row.design_image_url || null;
-    if (designUrl) {
-      try {
-        const dImg = await loadImg(designUrl);
-        if (dImg) {
-          doc.image(dImg, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
+    // Diseño del sticker (fondo, detrás del QR) — usa el diseño asignado al QR
+    if (did) {
+      const design = designMap.get(did);
+      if (design && design.image) {
+        try {
+          doc.image(design.image, x, y, { fit: [stickerW, stickerH], align: 'center', valign: 'center' });
+        } catch {
+          // si falla el diseño, se mantiene el fondo blanco
         }
-      } catch {
-        // si falla el diseño, se mantiene el fondo blanco
       }
     }
 
