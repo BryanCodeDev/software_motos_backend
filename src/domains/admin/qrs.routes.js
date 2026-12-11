@@ -129,7 +129,7 @@ const exportSchema = z.object({
     /* Tipo de exportación: 'stickers' activa el flujo de stickers personalizados */
     export_type: z.enum(['stickers']).optional(),
     /* Parámetros de impresión para stickers de vinilo */
-    size: z.enum(['5x5', '50x100', '100x100', 'custom']).default('5x5'),
+    size: z.enum(['5x5', '6x6', '50x100', '100x100', 'custom']).default('5x5'),
     width_mm: optPositiveNumber(),
     height_mm: optPositiveNumber(),
     laminate: z.enum(['none', 'matte', 'glossy']).default('none'),
