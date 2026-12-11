@@ -377,20 +377,20 @@ const listQrsAdmin = async (query = {}) => {
 };
 
 const qrStats = async () => {
-  const [byStatus] = await db.query(
+  const byStatus = await db.query(
     `SELECT status AS status, COUNT(*) AS total FROM identifiers GROUP BY status`
   );
-  const [byPrint] = await db.query(
+  const byPrint = await db.query(
     `SELECT print_status AS print_status, COUNT(*) AS total FROM identifiers GROUP BY print_status`
   );
-  const [active] = await db.query("SELECT COUNT(*) AS total FROM identifiers WHERE status = 'active'");
-  const [pending] = await db.query("SELECT COUNT(*) AS total FROM identifiers WHERE status = 'pending_activation'");
+  const activeRows = await db.query("SELECT COUNT(*) AS total FROM identifiers WHERE status = 'active'");
+  const pendingRows = await db.query("SELECT COUNT(*) AS total FROM identifiers WHERE status = 'pending_activation'");
   return {
     by_status: byStatus.reduce((acc, r) => { acc[r.status] = Number(r.total); return acc; }, {}),
     by_print_status: byPrint.reduce((acc, r) => { acc[r.print_status] = Number(r.total); return acc; }, {}),
-    active: Number(active[0].total),
-    pending_activation: Number(pending[0].total),
-    total: Number(active[0].total) + Number(pending[0].total),
+    active: Number(activeRows[0]?.total || 0),
+    pending_activation: Number(pendingRows[0]?.total || 0),
+    total: Number(activeRows[0]?.total || 0) + Number(pendingRows[0]?.total || 0),
   };
 };
 
@@ -802,7 +802,7 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
   let designBuf = null;
   let variant = null;
   if (designId) {
-    const { getVariant, loadStickerAsset } = require('../modules/dentifiers/sticker-designs');
+    const { getVariant, loadStickerAsset } = require('../../modules/dentifiers/sticker-designs');
     variant = getVariant(designId, query.variant);
     if (!variant) {
       return { error: 'design_not_found', status: 404, detail: `El diseño ${designId} no existe en el color «${query.variant}»` };
