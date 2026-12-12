@@ -477,7 +477,9 @@ const listQrsAdmin = async (query = {}) => {
     params.concat([l, offset])
   );
   const [countRow] = await db.query(
-    `SELECT COUNT(*) AS total FROM identifiers i ${whereSql}`,
+    `SELECT COUNT(*) AS total FROM identifiers i
+     LEFT JOIN users u ON u.id = i.user_id
+     ${whereSql}`,
     params
   );
   return {
