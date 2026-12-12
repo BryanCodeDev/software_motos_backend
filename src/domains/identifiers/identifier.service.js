@@ -603,6 +603,13 @@ const linkQrToUser = async ({ qrId, userId, actorId, ipAddress }) => {
       "UPDATE identifiers SET user_id = ?, status = 'active', updated_at = NOW() WHERE id = ?",
       [userId, qrId]
     );
+
+    /* Crear/vincular el perfil de emergencia para que el QR funcione públicamente */
+    const profile = await ensureProfileTx(conn, userId);
+    await conn.query(
+      'UPDATE identifiers SET profile_id = ? WHERE id = ?',
+      [profile.id, qrId]
+    );
     await conn.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata, ip_address)
        VALUES (?, ?, ?, ?, ?, ?)`,
