@@ -20,7 +20,14 @@ const createApp = (apiRouter) => {
 
   app.use(
     cors({
-      origin: config.frontendUrl,
+      origin: (origin, callback) => {
+        const allowed = config.frontendUrls || [config.frontendUrl];
+        if (!origin || allowed.includes(origin)) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],

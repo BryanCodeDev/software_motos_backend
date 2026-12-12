@@ -30,6 +30,10 @@ module.exports = {
   port: parseInt(get('PORT', '4000'), 10),
   appUrl: get('APP_URL', 'http://localhost:4000'),
   frontendUrl: get('FRONTEND_URL', 'http://localhost:5173'),
+  frontendUrls: (get('FRONTEND_URLS') || get('FRONTEND_URL', 'https://tuqrtecuida.com'))
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean),
   databaseUrl: dbUrl || `mysql://${dbUser}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`,
   db: {
     host: dbHost,
