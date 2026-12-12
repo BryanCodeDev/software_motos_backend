@@ -497,13 +497,28 @@ const getPublicProfile = async (req, res) => {
     return res.status(410).json({ error: 'Identificador inactivo', code: 'qr_inactive' });
   }
   if (!idRow.profile_id) {
-    return res.status(410).json({ error: 'Identificador sin perfil asociado', code: 'qr_no_profile' });
+    return res.status(410).json({
+      error: 'El propietario de este QR aún no ha completado sus datos de emergencia.',
+      code: 'qr_no_profile',
+      hint: 'qr_no_profile',
+    });
   }
 
   const profiles = await db.query('SELECT * FROM emergency_profiles WHERE id = ?', [idRow.profile_id]);
   const profile = profiles[0];
-  if (!profile || !profile.is_active) {
-    return res.status(410).json({ error: 'Perfil desactivado', code: 'qr_profile_disabled' });
+  if (!profile) {
+    return res.status(410).json({
+      error: 'El perfil asociado a este QR ya no existe.',
+      code: 'qr_no_profile',
+      hint: 'qr_no_profile',
+    });
+  }
+  if (!profile.is_active) {
+    return res.status(410).json({
+      error: 'El perfil de emergencia está desactivado.',
+      code: 'qr_profile_disabled',
+      hint: 'qr_profile_disabled',
+    });
   }
 
   const privacy = await getPrivacyMapByProfile(profile.id);
