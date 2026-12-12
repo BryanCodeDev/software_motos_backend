@@ -8,7 +8,7 @@ const writeFile = promisify(fs.writeFile);
 const unlink = promisify(fs.unlink);
 const stat = promisify(fs.stat);
 
-const PUBLIC_PROFILE_FIELDS = ['display_name', 'photo_url', 'blood_type', 'date_of_birth', 'document_number', 'insurance_company', 'insurance_policy_number', 'is_organ_donor', 'primary_doctor_name', 'primary_doctor_phone', 'emergency_note', 'additional_info'];
+const PUBLIC_PROFILE_FIELDS = ['display_name', 'photo_url', 'blood_type', 'date_of_birth', 'document_number', 'insurance_company', 'insurance_policy_number', 'primary_doctor_name', 'primary_doctor_phone', 'emergency_note', 'additional_info'];
 const PUBLIC_MEDICAL_FIELDS = ['allergies', 'medical_conditions', 'medications', 'height_cm', 'weight_kg', 'is_pregnant', 'medical_devices'];
 
 const PHOTO_STORAGE_DIR = path.join(__dirname, '..', '..', 'storage', 'photos');
@@ -41,7 +41,7 @@ const listProfiles = async (userId) => {
             is_managed_by_third_party, consent_accepted, consent_at, consent_by,
             blood_type, date_of_birth, height_cm, weight_kg,
             is_pregnant, medical_devices, primary_doctor_name, primary_doctor_phone,
-            insurance_company, insurance_policy_number, document_number, is_organ_donor,
+            insurance_company, insurance_policy_number, document_number,
             allergies, medical_conditions, medications, additional_info, emergency_note,
             pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
             pet_color, pet_characteristics, pet_microchip, pet_sterilized,
@@ -91,8 +91,8 @@ const createProfile = async ({ userId, data, ipAddress }) => {
     // campos persona
     display_name = '',
     blood_type, date_of_birth, height_cm, weight_kg, is_pregnant, medical_devices,
-    primary_doctor_name, primary_doctor_phone, insurance_company,
-    insurance_policy_number, document_number, is_organ_donor,
+    primary_doctor_name, primary_doctor_phone,     insurance_company,
+    insurance_policy_number, document_number,
     allergies, medical_conditions, medications, additional_info, emergency_note,
     // campos mascota
     pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
@@ -134,7 +134,7 @@ const createProfile = async ({ userId, data, ipAddress }) => {
          consent_accepted, consent_at, consent_by,
          display_name, blood_type, date_of_birth, height_cm, weight_kg,
          is_pregnant, medical_devices, primary_doctor_name, primary_doctor_phone,
-         insurance_company, insurance_policy_number, document_number, is_organ_donor,
+         insurance_company, insurance_policy_number, document_number,
          allergies, medical_conditions, medications, additional_info, emergency_note,
          pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
          pet_color, pet_characteristics, pet_microchip, pet_sterilized,
@@ -152,7 +152,6 @@ const createProfile = async ({ userId, data, ipAddress }) => {
         is_pregnant ? 1 : 0, medical_devices,
         primary_doctor_name, primary_doctor_phone,
         insurance_company, insurance_policy_number, document_number,
-        is_organ_donor ? 1 : 0,
         allergies, medical_conditions, medications, additional_info, emergency_note,
         pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
         pet_color, pet_characteristics, pet_microchip,
@@ -170,7 +169,7 @@ const createProfile = async ({ userId, data, ipAddress }) => {
     const defaultFields = [
       'display_name','photo_url','blood_type','date_of_birth','height_cm','weight_kg',
       'is_pregnant','medical_devices','primary_doctor_name','primary_doctor_phone',
-      'insurance_company','insurance_policy_number','document_number','is_organ_donor',
+      'insurance_company','insurance_policy_number','document_number',
       'allergies','medical_conditions','medications','additional_info','emergency_note',
       'pet_species','pet_breed','pet_age','pet_birth_date','pet_sex','pet_weight',
       'pet_color','pet_characteristics','pet_microchip','pet_sterilized',
@@ -265,7 +264,6 @@ const updateProfileById = async ({ userId, profileId, data, ipAddress }) => {
     setIf('insurance_company', data.insurance_company);
     setIf('insurance_policy_number', data.insurance_policy_number);
     setIf('document_number', data.document_number);
-    setIf('is_organ_donor', data.is_organ_donor === undefined ? undefined : (data.is_organ_donor ? 1 : 0));
     setIf('allergies', data.allergies);
     setIf('medical_conditions', data.medical_conditions);
     setIf('medications', data.medications);

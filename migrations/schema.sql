@@ -73,7 +73,6 @@ CREATE TABLE IF NOT EXISTS emergency_profiles (
   insurance_company VARCHAR(200) NULL DEFAULT NULL,
   insurance_policy_number VARCHAR(100) NULL DEFAULT NULL,
   document_number VARCHAR(50) NULL DEFAULT NULL,
-  is_organ_donor TINYINT(1) NOT NULL DEFAULT 0,
   allergies TEXT NULL DEFAULT NULL,
   medical_conditions TEXT NULL DEFAULT NULL,
   medications TEXT NULL DEFAULT NULL,

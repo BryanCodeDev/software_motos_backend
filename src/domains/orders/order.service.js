@@ -425,7 +425,7 @@ const createPackageOrder = async (req, res) => {
           // campos persona
           blood_type, date_of_birth, height_cm, weight_kg, is_pregnant, medical_devices,
           primary_doctor_name, primary_doctor_phone, insurance_company,
-          insurance_policy_number, document_number, is_organ_donor,
+          insurance_policy_number, document_number,
           allergies, medical_conditions, medications, additional_info, emergency_note,
           // campos mascota
           pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
@@ -450,7 +450,7 @@ const createPackageOrder = async (req, res) => {
              consent_accepted, consent_at, consent_by,
              display_name, blood_type, date_of_birth, height_cm, weight_kg,
              is_pregnant, medical_devices, primary_doctor_name, primary_doctor_phone,
-             insurance_company, insurance_policy_number, document_number, is_organ_donor,
+             insurance_company, insurance_policy_number, document_number,
              allergies, medical_conditions, medications, additional_info, emergency_note,
              pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
              pet_color, pet_characteristics, pet_microchip, pet_sterilized,
@@ -467,7 +467,6 @@ const createPackageOrder = async (req, res) => {
             is_pregnant ? 1 : 0, medical_devices,
             primary_doctor_name, primary_doctor_phone,
             insurance_company, insurance_policy_number, document_number,
-            is_organ_donor ? 1 : 0,
             allergies, medical_conditions, medications, additional_info, emergency_note,
             pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
             pet_color, pet_characteristics, pet_microchip,

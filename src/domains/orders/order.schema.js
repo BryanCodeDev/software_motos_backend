@@ -38,7 +38,6 @@ const packageOrderSchema = z.object({
       insurance_company: z.string().max(200).optional().nullable(),
       insurance_policy_number: z.string().max(100).optional().nullable(),
       document_number: z.string().max(50).optional().nullable(),
-      is_organ_donor: z.boolean().optional().nullable(),
       allergies: z.string().max(2000).optional().nullable(),
       medical_conditions: z.string().max(2000).optional().nullable(),
       medications: z.string().max(2000).optional().nullable(),
