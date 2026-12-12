@@ -6,16 +6,12 @@
 const db = require('../src/config/db');
 
 const DESIGNS = [
-  { name: 'Diseño 1', slug: 'diseno-1', image_url: '/img/sticker-1.jpeg', is_available: 1, sort_order: 1 },
-  { name: 'Diseño 2', slug: 'diseno-2', image_url: '/img/sticker-2.jpeg', is_available: 1, sort_order: 2 },
-  { name: 'Diseño 3', slug: 'diseno-3', image_url: '/img/sticker-3.jpeg', is_available: 1, sort_order: 3 },
-  { name: 'Diseño 4', slug: 'diseno-4', image_url: '/img/sticker-4.jpeg', is_available: 1, sort_order: 4 },
-  { name: 'Diseño 5', slug: 'diseno-5', image_url: '/img/sticker-5.jpeg', is_available: 1, sort_order: 5 },
-  { name: 'Diseño 6', slug: 'diseno-6', image_url: '/img/sticker-6.jpeg', is_available: 1, sort_order: 6 },
-  { name: 'Diseño 7', slug: 'diseno-7', image_url: '/img/sticker-7.jpeg', is_available: 1, sort_order: 7 },
-  { name: 'Diseño 8', slug: 'diseno-8', image_url: '/img/sticker-8.jpeg', is_available: 1, sort_order: 8 },
-  { name: 'Diseño 9', slug: 'diseno-9', image_url: '/img/sticker-9.jpeg', is_available: 1, sort_order: 9 },
-  { name: 'Diseño 10', slug: 'diseno-10', image_url: '/img/sticker-10.jpeg', is_available: 1, sort_order: 10 },
+  { name: 'Casco circular', slug: 'diseno-1', image_url: '/img/sticker-1-rojo.jpeg', is_available: 1, sort_order: 1 },
+  { name: 'Casco escudo', slug: 'diseno-2', image_url: '/img/sticker-2-rojo.jpeg', is_available: 1, sort_order: 2 },
+  { name: 'Corazón', slug: 'diseno-3', image_url: '/img/sticker-3-rojo.jpeg', is_available: 1, sort_order: 3 },
+  { name: 'Mascota', slug: 'diseno-4', image_url: '/img/sticker-4-rojo.jpeg', is_available: 1, sort_order: 4 },
+  { name: 'Diseño 5', slug: 'diseno-5', image_url: '/img/sticker-5-rojo.jpeg', is_available: 1, sort_order: 5 },
+  { name: 'Diseño 6', slug: 'diseno-6', image_url: '/img/sticker-6-rojo.jpeg', is_available: 1, sort_order: 6 },
 ];
 
 (async () => {
@@ -61,6 +57,11 @@ const DESIGNS = [
         console.log(`Diseño creado: ${design.name}`);
       }
     }
+
+    await db.query(
+      "UPDATE product_designs SET is_available = 0 WHERE slug IN ('diseno-7', 'diseno-8', 'diseno-9', 'diseno-10')"
+    );
+    console.log('Diseños legacy 7-10 desactivados (catálogo actual: 6)');
 
     console.log('\nDiseños de stickers cargados correctamente.');
     console.log('Puedes acceder a ellos en: GET /api/designs?product_id=<id_del_producto>');

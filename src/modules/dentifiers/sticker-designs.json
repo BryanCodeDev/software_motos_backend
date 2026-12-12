@@ -209,6 +209,98 @@
           }
         }
       ]
+    },
+    {
+      "id": 5,
+      "name": "Diseño 5",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-5-rojo.jpeg",
+          "qr": {
+            "x": 0.2949,
+            "y": 0.3008,
+            "width": 0.4102,
+            "height": 0.3604
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-5-azul.jpeg",
+          "qr": {
+            "x": 0.2998,
+            "y": 0.3193,
+            "width": 0.3994,
+            "height": 0.3516
+          }
+        },
+        {
+          "color": "negro",
+          "file": "sticker-5-negro.jpeg",
+          "qr": {
+            "x": 0.3154,
+            "y": 0.3145,
+            "width": 0.3691,
+            "height": 0.3242
+          }
+        },
+        {
+          "color": "morado",
+          "file": "sticker-5-morado.jpeg",
+          "qr": {
+            "x": 0.2949,
+            "y": 0.3125,
+            "width": 0.4102,
+            "height": 0.3555
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Diseño 6",
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-6-rojo.jpeg",
+          "qr": {
+            "x": 0.3379,
+            "y": 0.3379,
+            "width": 0.3242,
+            "height": 0.2969
+          }
+        },
+        {
+          "color": "azul",
+          "file": "sticker-6-azul.jpeg",
+          "qr": {
+            "x": 0.3359,
+            "y": 0.3369,
+            "width": 0.3281,
+            "height": 0.2988
+          }
+        },
+        {
+          "color": "negro",
+          "file": "sticker-6-negro.jpeg",
+          "qr": {
+            "x": 0.3301,
+            "y": 0.333,
+            "width": 0.3398,
+            "height": 0.3086
+          }
+        },
+        {
+          "color": "morado",
+          "file": "sticker-6-morado.jpeg",
+          "qr": {
+            "x": 0.335,
+            "y": 0.3486,
+            "width": 0.3301,
+            "height": 0.2988
+          }
+        }
+      ]
     }
   ]
 }
