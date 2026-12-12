@@ -450,13 +450,14 @@ const assignOrCreateForOrder = async (orderId, ipAddress = null) => {
 };
 
 const listQrsAdmin = async (query = {}) => {
-  const { status, linked, q, page = 1, limit = 24, print_status } = query;
+  const { status, linked, q, page = 1, limit = 24, print_status, user_id } = query;
   const where = [];
   const params = [];
   if (status) { where.push('i.status = ?'); params.push(status); }
   if (print_status) { where.push('i.print_status = ?'); params.push(print_status); }
   if (linked === 'true') { where.push('i.user_id IS NOT NULL'); }
   else if (linked === 'false') { where.push('i.user_id IS NULL'); }
+  if (user_id) { where.push('i.user_id = ?'); params.push(user_id); }
   if (q) { where.push('(i.value LIKE ? OR u.email LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const p = Math.max(1, parseInt(page, 10) || 1);
