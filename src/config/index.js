@@ -49,6 +49,9 @@ module.exports = {
     accessExpiresIn: get('JWT_ACCESS_EXPIRES_IN', '15m'),
     refreshExpiresIn: get('JWT_REFRESH_EXPIRES_IN', '7d'),
   },
+  google: {
+    clientId: get('GOOGLE_CLIENT_ID', ''),
+  },
   mercadopago: {
     accessToken: get('MERCADOPAGO_ACCESS_TOKEN', ''),
     publicKey: get('MERCADOPAGO_PUBLIC_KEY', ''),

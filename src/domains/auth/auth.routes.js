@@ -11,6 +11,7 @@ const {
 const {
   register,
   login,
+  googleLogin,
   me,
   refresh,
   logout,
@@ -22,6 +23,7 @@ const router = express.Router();
 
 router.post('/register', validate(registerSchema), catchAsync(register));
 router.post('/login', validate(loginSchema), catchAsync(login));
+router.post('/google', catchAsync(googleLogin));
 router.post('/logout', catchAsync(logout));
 router.post('/refresh', catchAsync(refresh));
 router.get('/me', authenticate, catchAsync(me));
