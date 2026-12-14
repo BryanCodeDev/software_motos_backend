@@ -263,7 +263,7 @@ const forgotPassword = async (req, res) => {
     );
 
     const frontendBase = config.frontendUrl.replace(/\/+$/, '');
-    const resetUrl = `${frontendBase}/auth/reset-password?token=${token}`;
+    const resetUrl = `${frontendBase}/auth/restablecer-contrasena?token=${token}`;
     try {
       // eslint-disable-next-line no-console
       console.log(`[EMAIL][${correlationId}] Inicio del envío de correo de recuperación`);
