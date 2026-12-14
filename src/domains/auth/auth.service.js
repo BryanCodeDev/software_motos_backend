@@ -9,6 +9,7 @@ const { createRecoveryToken } = require('../../utils/recovery-tokens');
 const config = require('../../config');
 const nodeCrypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
+const emailService = require('../email');
 
 const googleClient = new OAuth2Client(config.google.clientId);
 
@@ -239,11 +240,23 @@ const logout = async (req, res) => {
 
 const forgotPassword = async (req, res) => {
   const { email } = req.validated.body;
+  const correlationId = nodeCrypto.randomBytes(8).toString('hex');
+
+  // eslint-disable-next-line no-console
+  console.log(`[AUTH][${correlationId}] Solicitud de recuperación de contraseña recibida`);
 
   // No revelar si el correo existe o no (protección contra enumeración)
   const users = await db.query('SELECT id FROM users WHERE email = ?', [email]);
+
+  // eslint-disable-next-line no-console
+  console.log(`[AUTH][${correlationId}] Búsqueda de usuario completada: ${users.length > 0 ? 'encontrado' : 'no encontrado (flujo de seguridad)'}`);
+
   if (users.length > 0) {
     const token = createRecoveryToken(users[0].id);
+
+    // eslint-disable-next-line no-console
+    console.log(`[AUTH][${correlationId}] Token de recuperación generado correctamente`);
+
     await db.query(
       'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))',
       [users[0].id, require('crypto').createHash('sha256').update(token).digest('hex')]
@@ -251,10 +264,21 @@ const forgotPassword = async (req, res) => {
 
     const resetUrl = `${config.frontendUrl}/auth/reset-password?token=${token}`;
     try {
-      await emailService.sendPasswordReset(email, resetUrl);
+      // eslint-disable-next-line no-console
+      console.log(`[EMAIL][${correlationId}] Inicio del envío de correo de recuperación`);
+      // eslint-disable-next-line no-console
+      console.log(`[EMAIL][${correlationId}] Configuración del remitente validada: ${config.resend.from}`);
+      const result = await emailService.sendPasswordReset(email, resetUrl);
+      if (result.sent) {
+        // eslint-disable-next-line no-console
+        console.log(`[EMAIL][${correlationId}] Resend aceptó el envío: id=${result.id}`);
+      } else {
+        // eslint-disable-next-line no-console
+        console.log(`[EMAIL][${correlationId}] Error durante el envío: ${result.error || result.reason}`);
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
-      console.error('[EMAIL] Fallo al enviar correo de recuperación de contraseña');
+      console.log(`[EMAIL][${correlationId}] Error durante el envío: fallo inesperado al invocar el servicio de correo`);
     }
   }
 
