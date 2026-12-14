@@ -28,6 +28,7 @@ apiRouter.use('/payments', require('../domains/payments/payment.routes'));
 apiRouter.use('/admin', require('../domains/admin/admin.routes'));
 apiRouter.use('/admin/qrs', require('../domains/admin/qrs.routes'));
 apiRouter.use('/privacy', require('../domains/privacy/privacy.routes'));
+apiRouter.use('/contact-form', require('../domains/contact-form/contact-form.routes'));
 
 // Ruta pública del QR: GET /api/e/:identifier (alias de /api/profiles/public/:identifier).
 // Conserva la URL permanente /e/:identifier que imprime cada sticker y QR.
