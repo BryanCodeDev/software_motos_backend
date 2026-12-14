@@ -252,7 +252,9 @@ const forgotPassword = async (req, res) => {
     const resetUrl = `${config.frontendUrl}/auth/reset-password?token=${token}`;
     try {
       await emailService.sendPasswordReset(email, resetUrl);
-    } catch {
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('[EMAIL] Fallo al enviar correo de recuperación de contraseña');
     }
   }
 
