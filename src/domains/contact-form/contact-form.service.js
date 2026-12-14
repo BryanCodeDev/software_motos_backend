@@ -3,13 +3,22 @@ const emailService = require('../email/email.service');
 const config = require('../../config');
 
 const sendContactEmail = async ({ name, email, subject, message }) => {
-  const supportEmail = config.company.email || config.resend.from || 'tuqrtecuida@gmail.com';
+  const supportEmail = config.company.email;
   const replyTo = email;
 
+  if (!supportEmail) {
+    return {
+      provider: 'resend',
+      sent: false,
+      error: 'COMPANY_EMAIL no configurado. Define la variable de entorno COMPANY_EMAIL para recibir mensajes de contacto.',
+    };
+  }
+
   return emailService.send({
+    from: config.resend.from,
     to: supportEmail,
     subject: `[Contacto] ${subject}`,
-    reply_to: replyTo,
+    replyTo,
     html: `
       <div style="font-family: Inter, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #0b1016; color: #e8eef5;">
         <h2 style="color: #f0698f; font-size: 20px; margin-bottom: 16px;">Nuevo mensaje de contacto</h2>
