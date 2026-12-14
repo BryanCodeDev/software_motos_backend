@@ -1,6 +1,11 @@
-const db = require('../../config/db');
+const db = require('../../config/db'); // eslint-disable-line no-unused-vars
 const emailService = require('../email/email.service');
 const config = require('../../config');
+
+const { renderBase, escapeHtml, multiline } = emailService;
+
+/* Quita saltos de línea para que nadie inyecte cabeceras en el asunto. */
+const oneLine = (value) => String(value || '').replace(/[\r\n]+/g, ' ').trim();
 
 const sendContactEmail = async ({ name, email, subject, message }) => {
   const supportEmail = config.company.email;
@@ -14,49 +19,49 @@ const sendContactEmail = async ({ name, email, subject, message }) => {
     };
   }
 
+  const cleanSubject = oneLine(subject);
+
   return emailService.send({
     from: config.resend.from,
     to: supportEmail,
-    subject: `[Contacto] ${subject}`,
+    subject: `[Contacto] ${cleanSubject}`,
     replyTo,
     html: renderBase({
-      title: 'Nuevo mensaje de contacto — Tu QR te Cuida',
+      title: 'Nuevo mensaje de contacto',
+      preheader: `${oneLine(name)}: ${cleanSubject}`,
+      icon: '✉︎',
+      // Todo lo que escribe el visitante se escapa: el formulario es público.
       body: `
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-          <tr>
-            <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Nombre</td>
-            <td style="padding: 8px 0; font-weight: 600; color: #ffffff;">${name}</td>
-          </tr>
-          <tr>
-            <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Correo</td>
-            <td style="padding: 8px 0; font-weight: 600; color: #ffffff;"><a href="mailto:${email}" style="color: #22d3ee; text-decoration: underline;">${email}</a></td>
-          </tr>
-          <tr>
-            <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Asunto</td>
-            <td style="padding: 8px 0; font-weight: 600; color: #ffffff;">${subject}</td>
-          </tr>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;background:#FFF1F2;border:1px solid #F3D5DB;border-radius:12px;">
+          <tr><td style="padding:18px 20px;">
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#737373;">Nombre</div>
+            <div style="margin:3px 0 14px;font-size:16px;font-weight:600;color:#171717;">${escapeHtml(name)}</div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#737373;">Correo</div>
+            <div style="margin:3px 0 14px;font-size:16px;font-weight:600;"><a href="mailto:${escapeHtml(email)}" style="color:#9F1239;text-decoration:underline;">${escapeHtml(email)}</a></div>
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#737373;">Asunto</div>
+            <div style="margin:3px 0 0;font-size:16px;font-weight:600;color:#171717;">${escapeHtml(cleanSubject)}</div>
+          </td></tr>
         </table>
-        <div style="background: #16213e; border-radius: 8px; padding: 16px; border: 1px solid #1e293b;">
-          <p style="color: #94a3b8; font-size: 14px; margin-top: 0; margin-bottom: 12px;">Mensaje:</p>
-          <p style="color: #e8eef5; font-size: 15px; line-height: 1.6; margin: 0;">${message}</p>
-        </div>
-        <p style="margin-top: 24px; color: #64748b; font-size: 13px;">
-          Este mensaje fue enviado desde el formulario de contacto de Tu QR te Cuida.
-        </p>
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#737373;margin:0 0 8px;">Mensaje</div>
+        <div style="margin:0 0 8px;padding:16px 18px;background:#ffffff;border:1px solid #F3D5DB;border-left:4px solid #9F1239;border-radius:8px;font-size:15px;line-height:1.65;color:#171717;">${multiline(message)}</div>
       `,
+      buttonUrl: `mailto:${encodeURIComponent(oneLine(email))}?subject=${encodeURIComponent(`Re: ${cleanSubject}`)}`,
+      buttonText: 'Responder',
+      note: 'Enviado desde el formulario de contacto.',
+      replyable: true,
     }),
     text: `
 Nuevo mensaje de contacto de Tu QR te Cuida
 
-Nombre: ${name}
-Correo: ${email}
-Asunto: ${subject}
+Nombre: ${oneLine(name)}
+Correo: ${oneLine(email)}
+Asunto: ${cleanSubject}
 
 Mensaje:
 ${message}
 
 ---
-Este mensaje fue enviado desde el formulario de contacto de Tu QR te Cuida.
+Enviado desde el formulario de contacto de Tu QR te Cuida.
     `,
   });
 };
