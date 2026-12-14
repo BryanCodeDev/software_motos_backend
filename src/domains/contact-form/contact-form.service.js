@@ -19,9 +19,9 @@ const sendContactEmail = async ({ name, email, subject, message }) => {
     to: supportEmail,
     subject: `[Contacto] ${subject}`,
     replyTo,
-    html: `
-      <div style="font-family: Inter, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #0b1016; color: #e8eef5;">
-        <h2 style="color: #f0698f; font-size: 20px; margin-bottom: 16px;">Nuevo mensaje de contacto</h2>
+    html: renderBase({
+      title: 'Nuevo mensaje de contacto — Tu QR te Cuida',
+      body: `
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
           <tr>
             <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Nombre</td>
@@ -29,7 +29,7 @@ const sendContactEmail = async ({ name, email, subject, message }) => {
           </tr>
           <tr>
             <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Correo</td>
-            <td style="padding: 8px 0; font-weight: 600; color: #ffffff;"><a href="mailto:${email}" style="color: #f0698f; text-decoration: underline;">${email}</a></td>
+            <td style="padding: 8px 0; font-weight: 600; color: #ffffff;"><a href="mailto:${email}" style="color: #22d3ee; text-decoration: underline;">${email}</a></td>
           </tr>
           <tr>
             <td style="padding: 8px 0; color: #94a3b8; font-size: 14px;">Asunto</td>
@@ -43,8 +43,8 @@ const sendContactEmail = async ({ name, email, subject, message }) => {
         <p style="margin-top: 24px; color: #64748b; font-size: 13px;">
           Este mensaje fue enviado desde el formulario de contacto de Tu QR te Cuida.
         </p>
-      </div>
-    `,
+      `,
+    }),
     text: `
 Nuevo mensaje de contacto de Tu QR te Cuida
 

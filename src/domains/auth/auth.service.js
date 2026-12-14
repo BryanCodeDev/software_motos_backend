@@ -262,7 +262,8 @@ const forgotPassword = async (req, res) => {
       [users[0].id, require('crypto').createHash('sha256').update(token).digest('hex')]
     );
 
-    const resetUrl = `${config.frontendUrl}/auth/reset-password?token=${token}`;
+    const frontendBase = config.frontendUrl.replace(/\/+$/, '');
+    const resetUrl = `${frontendBase}/auth/reset-password?token=${token}`;
     try {
       // eslint-disable-next-line no-console
       console.log(`[EMAIL][${correlationId}] Inicio del envío de correo de recuperación`);

@@ -88,7 +88,14 @@ const sendOrderEmail = async ({
   return result;
 };
 
-const renderBase = ({ title, body }) => `
+const renderBase = ({ title, body, buttonUrl, buttonText }) => {
+  const buttonHtml = buttonUrl && buttonText
+    ? `<div style="margin:24px 0;text-align:center;">
+ <a href="${buttonUrl}" style="display:inline-block;margin-top:16px;padding:14px 28px;background:#22d3ee;color:#0b1016;text-decoration:none;border-radius:8px;font-weight:700;font-size:16px;">${buttonText}</a>
+</div>`
+    : '';
+
+  return `
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -100,21 +107,22 @@ const renderBase = ({ title, body }) => `
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
   <tr>
     <td align="center" style="padding:24px 12px;">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#131a23;border:1px solid #25303a;border-radius:14px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#131a23;border:1px solid #25303a;border-radius:14px;overflow:hidden;">
         <tr>
-          <td align="center" style="padding:32px 24px 20px;border-bottom:1px solid #25303a;">
-            <div style="width:40px;height:40px;background:#22d3ee;border-radius:10px;display:inline-block;"></div>
+          <td align="center" style="padding:32px 24px 24px;border-bottom:1px solid #25303a;background:#0f172a;">
+            <div style="width:48px;height:48px;background:#22d3ee;border-radius:12px;display:inline-block;"></div>
           </td>
         </tr>
         <tr>
-          <td style="padding:24px;">
-            <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#e8eef5;">${title}</h1>
-            <div style="color:#8fa3b8;font-size:15px;line-height:1.6;">${body}</div>
+          <td style="padding:32px 24px;">
+            <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:#e8eef5;letter-spacing:-0.02em;">${title}</h1>
+            <div style="color:#94a3b8;font-size:15px;line-height:1.7;margin-bottom:24px;">${body}</div>
+            ${buttonHtml}
           </td>
         </tr>
         <tr>
-          <td style="padding:24px;border-top:1px solid #25303a;color:#5a7088;font-size:13px;text-align:center;">
-            ${config.appName} — <a href="https://mastercodecompany.com/" style="color:#5a7088;">MasterCode Company</a><br/>
+          <td style="padding:24px;border-top:1px solid #25303a;color:#64748b;font-size:12px;text-align:center;">
+            ${config.appName} — <a href="https://mastercodecompany.com/" style="color:#64748b;text-decoration:none;">MasterCode Company</a><br/>
             Este correo es transaccional. No responde a este mensaje.
           </td>
         </tr>
@@ -125,6 +133,7 @@ const renderBase = ({ title, body }) => `
 </body>
 </html>
 `;
+};
 
 const sendPasswordReset = async (to, resetUrl) => {
   return send({
@@ -133,8 +142,9 @@ const sendPasswordReset = async (to, resetUrl) => {
     text: `Restablece tu contraseña accediendo a: ${resetUrl}. El enlace expira en 1 hora.`,
     html: renderBase({
       title: 'Restablecimiento de contraseña',
-      body: `Solicitaste restablecer tu contraseña. Haz clic en el botón para crear una nueva. El enlace expira en 1 hora.<br><br>
-<a href="${resetUrl}" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#22d3ee;color:#0b1016;text-decoration:none;border-radius:8px;font-weight:700;">Restablecer contraseña</a>`,
+      body: 'Solicitaste restablecer tu contraseña. Haz clic en el botón de abajo para crear una nueva. El enlace expira en 1 hora.',
+      buttonUrl: resetUrl,
+      buttonText: 'Restablecer contraseña',
     }),
   });
 };
