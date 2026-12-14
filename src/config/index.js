@@ -17,6 +17,16 @@ const get = (key, def) => {
   return value === undefined ? def : value;
 };
 
+const isProduction = get('NODE_ENV', 'development') === 'production';
+
+// En producción, los secretos por defecto permitirían firmar tokens válidos: no se arranca sin ellos.
+if (isProduction) {
+  const weak = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'SESSION_SECRET'].filter((k) => !process.env[k]);
+  if (weak.length > 0) {
+    throw new Error(`Faltan secretos obligatorios en producción: ${weak.join(', ')}`);
+  }
+}
+
 // Debug log for Railway/MySQL vars
 const dbHost = get('DB_HOST', get('MYSQLHOST', get('MYSQL_HOST', get('RAILWAY_PRIVATE_DOMAIN', 'localhost'))));
 const dbPort = parseInt(get('DB_PORT', get('MYSQLPORT', get('MYSQL_PORT', '3306'))), 10);
@@ -25,15 +35,20 @@ const dbPass = get('DB_PASSWORD', get('MYSQLPASSWORD', get('MYSQL_PASSWORD', get
 const dbName = get('DB_NAME', get('MYSQL_DATABASE', get('MYSQLDATABASE', get('MYSQL_DB', 'railway'))));
 const dbUrl = get('DATABASE_URL', '') || get('MYSQL_URL', '') || '';
 
+// Orígenes del frontend (lista para CORS). Se limpian espacios y barras finales.
+// El primero es el que se usa para armar enlaces en correos (frontendUrl): ponlo de primero.
+const frontendUrls = (get('FRONTEND_URLS') || get('FRONTEND_URL', 'https://tuqrtecuida.com'))
+  .split(',')
+  .map((u) => u.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 module.exports = {
   env: get('NODE_ENV', 'development'),
   port: parseInt(get('PORT', '4000'), 10),
   appUrl: get('APP_URL', 'http://localhost:4000'),
-  frontendUrl: get('FRONTEND_URL', 'http://localhost:5173'),
-  frontendUrls: (get('FRONTEND_URLS') || get('FRONTEND_URL', 'https://tuqrtecuida.com'))
-    .split(',')
-    .map((u) => u.trim())
-    .filter(Boolean),
+  // Un solo origen, nunca una lista: evita enlaces como "https://a.com,https://b.com/auth/...".
+  frontendUrl: frontendUrls[0] || 'http://localhost:5173',
+  frontendUrls,
   databaseUrl: dbUrl || `mysql://${dbUser}:${encodeURIComponent(dbPass)}@${dbHost}:${dbPort}/${dbName}`,
   db: {
     host: dbHost,
@@ -77,8 +92,8 @@ module.exports = {
     privacyEffectiveDate: get('PRIVACY_EFFECTIVE_DATE', ''),
   },
   cookie: {
-    secure: get('NODE_ENV', 'development') === 'production',
-    sameSite: get('NODE_ENV', 'development') === 'production' ? 'none' : 'lax',
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
     domain: get('COOKIE_DOMAIN', ''),
   },
 };
