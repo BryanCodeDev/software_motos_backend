@@ -7,7 +7,7 @@ if (config.resend.apiKey) {
   resend = new Resend(config.resend.apiKey);
 }
 
-const send = async ({ to, subject, html, text }) => {
+const send = async ({ to, subject, html, text, from, replyTo }) => {
   if (!resend) {
     // eslint-disable-next-line no-console
     console.warn(
@@ -21,11 +21,12 @@ const send = async ({ to, subject, html, text }) => {
 
   try {
     const response = await resend.emails.send({
-      from: config.resend.from,
+      from: from || config.resend.from,
       to,
       subject,
       html,
       text,
+      ...(replyTo ? { replyTo } : {}),
     });
     return { provider: 'resend', sent: true, id: response.data && response.data.id };
   } catch (error) {
