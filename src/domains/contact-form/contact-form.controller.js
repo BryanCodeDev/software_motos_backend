@@ -20,7 +20,7 @@ const sendContact = async (req, res) => {
       provider: result.provider,
       id: result.id,
     });
-  } catch (error) {
+  } catch {
     return res.status(500).json({
       error: 'Error interno al procesar el mensaje.',
       code: 'internal_error',

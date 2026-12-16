@@ -130,7 +130,7 @@ const safeUrl = (url) => {
 const money = (amount, currency) => {
   const code = currency || 'COP';
   const n = Number(amount);
-  if (!Number.isFinite(n)) return `${amount} ${code}`;
+  if (!Number.isFinite(n)) { return `${amount} ${code}`; }
   try {
     return new Intl.NumberFormat('es-CO', { style: 'currency', currency: code, maximumFractionDigits: 0 }).format(n);
   } catch {
@@ -156,7 +156,7 @@ const appName = () => config.appName || 'Tu QR te Cuida';
 /* Tarjeta de datos clave: [[etiqueta, valor], ...]. Los valores se escapan aquí. */
 const detailsTable = (rows) => {
   const list = (rows || []).filter(([, v]) => v !== undefined && v !== null && v !== '');
-  if (!list.length) return '';
+  if (!list.length) { return ''; }
   const cells = list
     .map(
       ([label, value], i) => `

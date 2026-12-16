@@ -26,8 +26,8 @@ const pdfText = (doc, str, x, y, opts = {}) =>
 
 const fitPdfText = (doc, str, maxW) => {
   let s = String(str);
-  if (doc.widthOfString(s) <= maxW) return s;
-  while (s.length > 1 && doc.widthOfString(`${s}…`) > maxW) s = s.slice(0, -1);
+  if (doc.widthOfString(s) <= maxW) { return s; }
+  while (s.length > 1 && doc.widthOfString(`${s}…`) > maxW) { s = s.slice(0, -1); }
   return `${s}…`;
 };
 
@@ -450,7 +450,7 @@ const assignOrCreateForOrder = async (orderId, ipAddress = null) => {
 };
 
 const listQrsAdmin = async (query = {}) => {
-  const { status, linked, q, page = 1, limit = 24, print_status, user_id } = query;
+  const { status, linked, q, page = 1, limit = 24, print_status, user_id, created_from, created_to } = query;
   const where = [];
   const params = [];
   if (status) { where.push('i.status = ?'); params.push(status); }
@@ -458,6 +458,8 @@ const listQrsAdmin = async (query = {}) => {
   if (linked === 'true') { where.push('i.user_id IS NOT NULL'); }
   else if (linked === 'false') { where.push('i.user_id IS NULL'); }
   if (user_id) { where.push('i.user_id = ?'); params.push(user_id); }
+  if (created_from) { where.push('i.created_at >= ?'); params.push(created_from); }
+  if (created_to) { where.push('i.created_at <= ?'); params.push(created_to); }
   if (q) { where.push('(i.value LIKE ? OR u.email LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
   const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
   const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1024,7 +1026,6 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
 
   const now = new Date();
   const designName = qrOnly ? 'Solo QR' : `${variant ? variant.design_name : 'Diseño'} · ${variant ? variant.color_label : ''}`;
-  const fileTag = qrOnly ? 'QR' : `diseno-${designId}-${variant ? variant.color : ''}`;
 
   const summary = {
     qrCount: rows.length,
@@ -1179,7 +1180,7 @@ const deactivateIdentifier = async (req, res) => {
     );
     await conn.query('COMMIT');
     return res.json({ id: qr_id, status: 'disabled' });
-  } catch (error) {
+  } catch {
     await conn.query('ROLLBACK').catch(() => {});
     return res.status(500).json({ error: 'server_error', status: 500 });
   } finally {
@@ -1244,7 +1245,7 @@ const replaceIdentifier = async (req, res) => {
         qr_url: qrUrl,
       },
     });
-  } catch (error) {
+  } catch {
     await conn.query('ROLLBACK').catch(() => {});
     return res.status(500).json({ error: 'server_error', status: 500 });
   } finally {

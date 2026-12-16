@@ -11,7 +11,6 @@ const {
   unlinkQr,
   setPrintStatus,
   archiveQr,
-  setQrStatus,
   activateQr,
   deactivateQr,
   deleteQr,
@@ -55,13 +54,6 @@ const archiveSchema = z.object({
   body: z.object({
     reason: z.string().max(500).optional(),
     force: z.boolean().optional(),
-  }),
-});
-
-const qrStatusSchema = z.object({
-  params: z.object({ id: z.string().regex(/^\d+$/, 'ID de QR inválido') }),
-  body: z.object({
-    status: z.enum(['active', 'disabled']),
   }),
 });
 

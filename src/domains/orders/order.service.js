@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const db = require('../../config/db');
 const emailService = require('../../domains/email/email.service');
-const { activateQr, activateQrForProfile } = require('../identifiers/identifier.service');
+const { activateQr } = require('../identifiers/identifier.service');
 const { assignOrCreateForOrder } = require('../qr-inventory/qr-inventory.service');
 
 const STICKER_PRODUCT_SLUG = 'sticker-qr-personalizado';

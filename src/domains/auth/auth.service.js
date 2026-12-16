@@ -277,7 +277,7 @@ const forgotPassword = async (req, res) => {
         // eslint-disable-next-line no-console
         console.log(`[EMAIL][${correlationId}] Error durante el envío: ${result.error || result.reason}`);
       }
-    } catch (error) {
+    } catch {
       // eslint-disable-next-line no-console
       console.log(`[EMAIL][${correlationId}] Error durante el envío: fallo inesperado al invocar el servicio de correo`);
     }
@@ -346,7 +346,6 @@ const googleLogin = async (req, res) => {
   const googleId = payload.sub;
   const email = payload.email;
   const name = payload.name || '';
-  const picture = payload.picture || null;
   const emailVerified = payload.email_verified === true;
 
   if (!emailVerified) {
@@ -406,9 +405,6 @@ const googleLogin = async (req, res) => {
       );
     }
   }
-
-  const ip = req.ip;
-  const ua = req.get('User-Agent') || null;
 
   const accessToken = createAccessToken({ sub: user.id, email, role: user.role });
   const refreshToken = createRefreshToken({ sub: user.id, email, role: user.role });

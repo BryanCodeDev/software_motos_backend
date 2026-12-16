@@ -301,6 +301,23 @@
           }
         }
       ]
+    },
+    {
+      "id": 7,
+      "name": "Diseño 7",
+      "adminOnly": true,
+      "variants": [
+        {
+          "color": "rojo",
+          "file": "sticker-7-mostv.jpeg",
+          "qr": {
+            "x": 0.34,
+            "y": 0.34,
+            "width": 0.32,
+            "height": 0.32
+          }
+        }
+      ]
     }
   ]
 }

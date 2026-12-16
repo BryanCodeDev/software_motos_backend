@@ -117,7 +117,7 @@ const updatePrivacySettings = async (userId, settings, ipAddress, userAgent) => 
     await conn.query('START TRANSACTION');
     let updated = 0;
     for (const s of settings) {
-      if (!s.profile_id || !s.field_name || typeof s.is_public !== 'boolean') continue;
+      if (!s.profile_id || !s.field_name || typeof s.is_public !== 'boolean') { continue; }
       await conn.query(
         `INSERT INTO privacy_settings (profile_id, field_name, is_public) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE is_public = VALUES(is_public), updated_at = NOW()`,
