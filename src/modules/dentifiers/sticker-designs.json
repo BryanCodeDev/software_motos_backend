@@ -311,10 +311,10 @@
           "color": "rojo",
           "file": "sticker-7-mostv.jpeg",
           "qr": {
-            "x": 0.34,
-            "y": 0.34,
-            "width": 0.32,
-            "height": 0.32
+            "x": 0.25,
+            "y": 0.38,
+            "width": 0.50,
+            "height": 0.24
           }
         }
       ]
