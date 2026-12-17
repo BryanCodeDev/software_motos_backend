@@ -903,7 +903,7 @@ const exportQrsByIdsCsv = async (idList) => {
       r.print_status,
       r.user_email || '',
       r.order_number || '',
-      r.created_at,
+      r.created_at ? new Date(r.created_at).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '',
     ].join(','));
   }
   return { csv: lines.join('\n') };
@@ -1033,7 +1033,7 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
     designName,
     docTitle: qrOnly ? 'Exportación de QR' : 'Exportación de stickers QR',
     stickerLabel: qrOnly ? 'QR EN LA HOJA' : 'STICKERS (×2 POR QR)',
-    generatedAt: `${now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`,
+    generatedAt: `${now.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })} ${now.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
   };
 
   const doc = new PDFDocument({
@@ -1081,10 +1081,24 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
         const by = dy + dh * pos.y;
         const bw = dw * pos.width;
         const bh = dh * pos.height;
-        doc.roundedRect(bx, by, bw, bh, Math.min(bw, bh) * 0.06).fill('#ffffff');
-        const pad = Math.min(bw, bh) * 0.015;
-        const qrSize = Math.min(bw, bh) - pad * 2;
-        doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+        const cornerRadius = pos.radius ? Math.min(bw, bh) * pos.radius : Math.min(bw, bh) * 0.06;
+        if (pos.rotation) {
+          const cx = bx + bw / 2;
+          const cy = by + bh / 2;
+          doc.save();
+          doc.translate(cx, cy);
+          doc.rotate(pos.rotation * Math.PI / 180);
+          doc.roundedRect(-bw / 2, -bh / 2, bw, bh, cornerRadius).fill('#ffffff');
+          const pad = Math.min(bw, bh) * 0.015;
+          const qrSize = Math.min(bw, bh) - pad * 2;
+          doc.image(qrImg, -qrSize / 2, -qrSize / 2, { width: qrSize, height: qrSize });
+          doc.restore();
+        } else {
+          doc.roundedRect(bx, by, bw, bh, cornerRadius).fill('#ffffff');
+          const pad = Math.min(bw, bh) * 0.015;
+          const qrSize = Math.min(bw, bh) - pad * 2;
+          doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+        }
       } else {
         const padPt = 2 * MM;
         const qrSize = stickerW - padPt * 2;
