@@ -1076,35 +1076,44 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
         const dx = x + (stickerW - dw) / 2;
         const dy = y + (stickerH - dh) / 2;
         doc.image(designImg, dx, dy, { width: dw, height: dh });
-        const pos = variant.qr;
-        const bx = dx + dw * pos.x;
-        const by = dy + dh * pos.y;
-        const bw = dw * pos.width;
-        const bh = dh * pos.height;
-        const cornerRadius = pos.radius ? Math.min(bw, bh) * pos.radius : Math.min(bw, bh) * 0.06;
-        if (pos.rotation) {
-          const cx = bx + bw / 2;
-          const cy = by + bh / 2;
-          doc.save();
-          doc.translate(cx, cy);
-          doc.rotate(pos.rotation * Math.PI / 180);
-          doc.roundedRect(-bw / 2, -bh / 2, bw, bh, cornerRadius).fill('#ffffff');
-          const pad = Math.min(bw, bh) * 0.015;
-          const qrSize = Math.min(bw, bh) - pad * 2;
-          doc.image(qrImg, -qrSize / 2, -qrSize / 2, { width: qrSize, height: qrSize });
-          doc.restore();
+        const pos = variant?.qr;
+        if (!pos) {
+          const padPt = 2 * MM;
+          const qrSize = stickerW - padPt * 2;
+          doc.image(qrImg, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2, { width: qrSize, height: qrSize });
         } else {
-          doc.roundedRect(bx, by, bw, bh, cornerRadius).fill('#ffffff');
-          const pad = Math.min(bw, bh) * 0.015;
-          const qrSize = Math.min(bw, bh) - pad * 2;
-          doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+          const bx = dx + dw * pos.x;
+          const by = dy + dh * pos.y;
+          const bw = dw * pos.width;
+          const bh = dh * pos.height;
+          const cornerRadius = pos.radius ? Math.min(bw, bh) * pos.radius : Math.min(bw, bh) * 0.06;
+          if (pos.rotation) {
+            const cx = bx + bw / 2;
+            const cy = by + bh / 2;
+            doc.save();
+            doc.translate(cx, cy);
+            doc.rotate(pos.rotation * Math.PI / 180);
+            doc.roundedRect(-bw / 2, -bh / 2, bw, bh, cornerRadius).fill('#ffffff');
+            const pad = Math.min(bw, bh) * 0.015;
+            const qrSize = Math.min(bw, bh) - pad * 2;
+            doc.image(qrImg, -qrSize / 2, -qrSize / 2, { width: qrSize, height: qrSize });
+            doc.restore();
+          } else {
+            doc.roundedRect(bx, by, bw, bh, cornerRadius).fill('#ffffff');
+            const pad = Math.min(bw, bh) * 0.015;
+            const qrSize = Math.min(bw, bh) - pad * 2;
+            doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+          }
         }
       } else {
         const padPt = 2 * MM;
         const qrSize = stickerW - padPt * 2;
         doc.image(qrImg, x + (stickerW - qrSize) / 2, y + (stickerH - qrSize) / 2, { width: qrSize, height: qrSize });
       }
-    } catch {}
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[drawStickerCell] Error:', err.message);
+    }
     doc.lineWidth(0.6).strokeColor(PDF_THEME.b200).rect(x, y, stickerW, stickerH).stroke();
     doc.font('Helvetica').fontSize(5).fillColor(PDF_THEME.muted);
     const legend = copies === 2 ? `${row.value}  ·  copia ${item.copy}/2` : row.value;
