@@ -1086,24 +1086,19 @@ const exportQrsByIdsPdf = async (qrIds, res, query = {}) => {
           const by = dy + dh * pos.y;
           const bw = dw * pos.width;
           const bh = dh * pos.height;
-          const cornerRadius = pos.radius ? Math.min(bw, bh) * pos.radius : Math.min(bw, bh) * 0.06;
+          // radius es fracción del ancho de la plantilla (igual que x, y, width)
+          const cornerRadius = pos.radius ? dw * pos.radius : Math.min(bw, bh) * 0.06;
+          const pad = Math.min(bw, bh) * 0.015;
+          const qrSize = Math.min(bw, bh) - pad * 2;
+
+          doc.save();
           if (pos.rotation) {
-            const cx = bx + bw / 2;
-            const cy = by + bh / 2;
-            doc.save();
-            doc.translate(cx, cy);
-            doc.rotate(pos.rotation * Math.PI / 180);
-            doc.roundedRect(-bw / 2, -bh / 2, bw, bh, cornerRadius).fill('#ffffff');
-            const pad = Math.min(bw, bh) * 0.015;
-            const qrSize = Math.min(bw, bh) - pad * 2;
-            doc.image(qrImg, -qrSize / 2, -qrSize / 2, { width: qrSize, height: qrSize });
-            doc.restore();
-          } else {
-            doc.roundedRect(bx, by, bw, bh, cornerRadius).fill('#ffffff');
-            const pad = Math.min(bw, bh) * 0.015;
-            const qrSize = Math.min(bw, bh) - pad * 2;
-            doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+            // pdfkit rota en GRADOS; negativo = antihorario
+            doc.rotate(pos.rotation, { origin: [bx + bw / 2, by + bh / 2] });
           }
+          doc.roundedRect(bx, by, bw, bh, cornerRadius).fill('#ffffff');
+          doc.image(qrImg, bx + (bw - qrSize) / 2, by + (bh - qrSize) / 2, { width: qrSize, height: qrSize });
+          doc.restore();
         }
       } else {
         const padPt = 2 * MM;
