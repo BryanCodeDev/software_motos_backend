@@ -37,12 +37,15 @@ const PROFILE_TYPES = ['person', 'pet', 'managed_person'];
  */
 const listProfiles = async (userId) => {
   const rows = await db.query(
-    `SELECT id, user_id, profile_type, relationship, display_name, photo_url, is_active,
+    `SELECT id, user_id, profile_type, profile_modality, relationship, display_name, photo_url, is_active,
             is_managed_by_third_party, consent_accepted, consent_at, consent_by,
             blood_type, date_of_birth, height_cm, weight_kg,
             is_pregnant, medical_devices, primary_doctor_name, primary_doctor_phone,
             insurance_company, insurance_policy_number, document_number,
             allergies, medical_conditions, medications, additional_info, emergency_note,
+            company_name, job_title, department, employee_code, work_location,
+            mobile_phone, vehicle_plate, vehicle_type, vehicle_internal_id,
+            corporate_phone, corporate_email, company_contact_person, operational_notes,
             pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
             pet_color, pet_characteristics, pet_microchip, pet_sterilized,
             pet_vaccines, pet_allergies, pet_medications, pet_conditions,
@@ -88,12 +91,18 @@ const createProfile = async ({ userId, data, ipAddress }) => {
     relationship,
     is_managed_by_third_party = 0,
     consent_accepted = 0,
+    // Modalidad de presentación.
+    profile_modality = 'person',
     // campos persona
     display_name = '',
     blood_type, date_of_birth, height_cm, weight_kg, is_pregnant, medical_devices,
     primary_doctor_name, primary_doctor_phone,     insurance_company,
     insurance_policy_number, document_number,
     allergies, medical_conditions, medications, additional_info, emergency_note,
+    // campos empresa
+    company_name, job_title, department, employee_code, work_location,
+    mobile_phone, vehicle_plate, vehicle_type, vehicle_internal_id,
+    corporate_phone, corporate_email, company_contact_person, operational_notes,
     // campos mascota
     pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
     pet_color, pet_characteristics, pet_microchip, pet_sterilized,
@@ -130,12 +139,15 @@ const createProfile = async ({ userId, data, ipAddress }) => {
 
     const [result] = await conn.query(
       `INSERT INTO emergency_profiles
-        (user_id, profile_type, relationship, is_managed_by_third_party,
+        (user_id, profile_type, profile_modality, relationship, is_managed_by_third_party,
          consent_accepted, consent_at, consent_by,
          display_name, blood_type, date_of_birth, height_cm, weight_kg,
          is_pregnant, medical_devices, primary_doctor_name, primary_doctor_phone,
          insurance_company, insurance_policy_number, document_number,
          allergies, medical_conditions, medications, additional_info, emergency_note,
+         company_name, job_title, department, employee_code, work_location,
+         mobile_phone, vehicle_plate, vehicle_type, vehicle_internal_id,
+         corporate_phone, corporate_email, company_contact_person, operational_notes,
          pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
          pet_color, pet_characteristics, pet_microchip, pet_sterilized,
          pet_vaccines, pet_allergies, pet_medications, pet_conditions,
@@ -143,9 +155,10 @@ const createProfile = async ({ userId, data, ipAddress }) => {
          pet_alternate_contacts, pet_care_instructions, pet_lost, pet_reward,
          is_active, is_main)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        userId, profile_type, relationship, is_managed_by_third_party ? 1 : 0,
+        userId, profile_type, profile_modality, relationship, is_managed_by_third_party ? 1 : 0,
         consent_accepted ? 1 : 0,
         consent_accepted ? new Date() : null, userId,
         display_name, blood_type, date_of_birth, height_cm, weight_kg,
@@ -153,6 +166,9 @@ const createProfile = async ({ userId, data, ipAddress }) => {
         primary_doctor_name, primary_doctor_phone,
         insurance_company, insurance_policy_number, document_number,
         allergies, medical_conditions, medications, additional_info, emergency_note,
+        company_name, job_title, department, employee_code, work_location,
+        mobile_phone, vehicle_plate, vehicle_type, vehicle_internal_id,
+        corporate_phone, corporate_email, company_contact_person, operational_notes,
         pet_species, pet_breed, pet_age, pet_birth_date, pet_sex, pet_weight,
         pet_color, pet_characteristics, pet_microchip,
         pet_sterilized !== undefined ? (pet_sterilized ? 1 : 0) : null,
@@ -171,6 +187,9 @@ const createProfile = async ({ userId, data, ipAddress }) => {
       'is_pregnant','medical_devices','primary_doctor_name','primary_doctor_phone',
       'insurance_company','insurance_policy_number','document_number',
       'allergies','medical_conditions','medications','additional_info','emergency_note',
+      'company_name','job_title','department','employee_code','work_location',
+      'mobile_phone','vehicle_plate','vehicle_type','vehicle_internal_id',
+      'corporate_phone','corporate_email','company_contact_person','operational_notes',
       'pet_species','pet_breed','pet_age','pet_birth_date','pet_sex','pet_weight',
       'pet_color','pet_characteristics','pet_microchip','pet_sterilized',
       'pet_vaccines','pet_allergies','pet_medications','pet_conditions',
@@ -270,6 +289,26 @@ const updateProfileById = async ({ userId, profileId, data, ipAddress }) => {
     setIf('additional_info', data.additional_info);
     setIf('emergency_note', data.emergency_note);
   }
+
+  // Campos de perfil empresarial (presentación y operación). Se aplican al
+  // perfil independientemente del profile_type; el frontend solo los envía
+  // cuando la modalidad es 'business'. Los valores nulos se ignoran.
+  setIf('company_name', data.company_name);
+  setIf('job_title', data.job_title);
+  setIf('department', data.department);
+  setIf('employee_code', data.employee_code);
+  setIf('work_location', data.work_location);
+  setIf('mobile_phone', data.mobile_phone);
+  setIf('vehicle_plate', data.vehicle_plate);
+  setIf('vehicle_type', data.vehicle_type);
+  setIf('vehicle_internal_id', data.vehicle_internal_id);
+  setIf('corporate_phone', data.corporate_phone);
+  setIf('corporate_email', data.corporate_email);
+  setIf('company_contact_person', data.company_contact_person);
+  setIf('operational_notes', data.operational_notes);
+
+  // Modalidad de presentación (persona natural / perfil empresarial).
+  setIf('profile_modality', data.profile_modality);
 
   // Campos de mascota.
   if (profile.profile_type === 'pet') {
@@ -405,6 +444,12 @@ const getPrivacyMapByProfile = async (profileId) => {
 const buildPublicProfileData = async (profile, privacy) => {
   const profileData = {};
 
+  // La modalidad de presentación nunca es un dato sensible: la página pública
+  // necesita saberla para adaptar la presentación sin exponer datos privados.
+  if (profile.profile_modality) {
+    profileData.profile_modality = profile.profile_modality;
+  }
+
   for (const field of PUBLIC_PROFILE_FIELDS) {
     if (privacy[field] === true) {
       const value = profile[field];
@@ -425,6 +470,28 @@ const buildPublicProfileData = async (profile, privacy) => {
   }
   if (Object.keys(medical).length > 0) {
     profileData.medical = medical;
+  }
+
+  // Campos de perfil empresarial (presentación y operación), solo cuando la
+  // modalidad es 'business' y el usuario los ha autorizado en privacidad.
+  if (profile.profile_modality === 'business') {
+    const businessFields = [
+      'company_name', 'job_title', 'department', 'employee_code', 'work_location',
+      'mobile_phone', 'vehicle_plate', 'vehicle_type', 'vehicle_internal_id',
+      'corporate_phone', 'corporate_email', 'company_contact_person', 'operational_notes',
+    ];
+    const businessData = {};
+    for (const field of businessFields) {
+      if (privacy[field] === true) {
+        const value = profile[field];
+        if (value !== null && value !== undefined && value !== '') {
+          businessData[field] = value;
+        }
+      }
+    }
+    if (Object.keys(businessData).length > 0) {
+      profileData.business = businessData;
+    }
   }
 
   // Campos específicos de mascota (solo si es mascota).

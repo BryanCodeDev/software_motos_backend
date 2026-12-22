@@ -78,6 +78,24 @@ CREATE TABLE IF NOT EXISTS emergency_profiles (
   medications TEXT NULL DEFAULT NULL,
   additional_info TEXT NULL DEFAULT NULL,
   emergency_note VARCHAR(255) NULL DEFAULT NULL,
+  -- Modalidad de perfil: persona natural o perfil empresarial.
+  profile_modality ENUM('person','business') NOT NULL DEFAULT 'person',
+  -- Información del trabajador (perfil empresarial).
+  company_name VARCHAR(150) NULL DEFAULT NULL,
+  job_title VARCHAR(100) NULL DEFAULT NULL,
+  department VARCHAR(100) NULL DEFAULT NULL,
+  employee_code VARCHAR(50) NULL DEFAULT NULL,
+  work_location VARCHAR(150) NULL DEFAULT NULL,
+  -- Información operativa y de transporte (perfil empresarial).
+  mobile_phone VARCHAR(30) NULL DEFAULT NULL,
+  vehicle_plate VARCHAR(20) NULL DEFAULT NULL,
+  vehicle_type ENUM('motorcycle','car','van','truck','bus','other') NULL DEFAULT NULL,
+  vehicle_internal_id VARCHAR(50) NULL DEFAULT NULL,
+  -- Información adicional (perfil empresarial).
+  corporate_phone VARCHAR(30) NULL DEFAULT NULL,
+  corporate_email VARCHAR(255) NULL DEFAULT NULL,
+  company_contact_person VARCHAR(150) NULL DEFAULT NULL,
+  operational_notes TEXT NULL DEFAULT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 0,
   is_main TINYINT(1) NOT NULL DEFAULT 0,
   consent_version VARCHAR(20) NULL DEFAULT NULL,

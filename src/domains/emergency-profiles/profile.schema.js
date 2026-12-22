@@ -26,6 +26,25 @@ const commonFields = {
   relationship: z.string().max(50).optional().nullable(),
   is_managed_by_third_party: z.boolean().optional().nullable(),
   consent_accepted: z.boolean().optional().nullable(),
+  // Modalidad de presentación del perfil: persona natural o perfil empresarial.
+  profile_modality: z.enum(['person', 'business']).optional(),
+};
+
+// Campos del perfil empresarial (presentación y operación). Todos opcionales.
+const businessFields = {
+  company_name: z.string().max(150).optional().nullable(),
+  job_title: z.string().max(100).optional().nullable(),
+  department: z.string().max(100).optional().nullable(),
+  employee_code: z.string().max(50).optional().nullable(),
+  work_location: z.string().max(150).optional().nullable(),
+  mobile_phone: z.string().max(30).optional().nullable(),
+  vehicle_plate: z.string().max(20).optional().nullable(),
+  vehicle_type: z.enum(['motorcycle', 'car', 'van', 'truck', 'bus', 'other']).optional().nullable(),
+  vehicle_internal_id: z.string().max(50).optional().nullable(),
+  corporate_phone: z.string().max(30).optional().nullable(),
+  corporate_email: z.string().email('Correo corporativo inválido').max(255).optional().nullable(),
+  company_contact_person: z.string().max(150).optional().nullable(),
+  operational_notes: z.string().max(2000).optional().nullable(),
 };
 
 const petFields = {
@@ -57,6 +76,7 @@ const profileCreateSchema = z.object({
   body: z.object({
     ...commonFields,
     ...commonPersonFields,
+    ...businessFields,
     ...petFields,
   }).refine((data) => {
     if (data.profile_type === 'managed_person' && data.is_managed_by_third_party && !data.consent_accepted) {
@@ -73,6 +93,7 @@ const profileUpdateSchema = z.object({
   body: z.object({
     ...commonFields,
     ...commonPersonFields,
+    ...businessFields,
     ...petFields,
   }),
 });

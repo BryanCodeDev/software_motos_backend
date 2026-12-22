@@ -560,6 +560,31 @@ const ensureMultiProfileSchema = async () => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// Perfil empresarial: columnas de presentación y operación sobre el perfil
+// existente. Aditivo e idempotente: no borra tablas, columnas ni datos.
+// ---------------------------------------------------------------------------
+const ensureBusinessProfileSchema = async () => {
+  const addColumn = async (sql) => {
+    try { return await query(sql); } catch (e) { if (!ignoreDup(e)) { throw e; } }
+  };
+
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN profile_modality ENUM('person','business') NOT NULL DEFAULT 'person' AFTER profile_type");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN company_name VARCHAR(150) NULL DEFAULT NULL AFTER profile_modality");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN job_title VARCHAR(100) NULL DEFAULT NULL AFTER company_name");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN department VARCHAR(100) NULL DEFAULT NULL AFTER job_title");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN employee_code VARCHAR(50) NULL DEFAULT NULL AFTER department");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN work_location VARCHAR(150) NULL DEFAULT NULL AFTER employee_code");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN mobile_phone VARCHAR(30) NULL DEFAULT NULL AFTER work_location");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN vehicle_plate VARCHAR(20) NULL DEFAULT NULL AFTER mobile_phone");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN vehicle_type ENUM('motorcycle','car','van','truck','bus','other') NULL DEFAULT NULL AFTER vehicle_plate");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN vehicle_internal_id VARCHAR(50) NULL DEFAULT NULL AFTER vehicle_type");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN corporate_phone VARCHAR(30) NULL DEFAULT NULL AFTER vehicle_internal_id");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN corporate_email VARCHAR(255) NULL DEFAULT NULL AFTER corporate_phone");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN company_contact_person VARCHAR(150) NULL DEFAULT NULL AFTER corporate_email");
+  await addColumn("ALTER TABLE emergency_profiles ADD COLUMN operational_notes TEXT NULL DEFAULT NULL AFTER company_contact_person");
+};
+
 const getConnection = async () => getPool().getConnection();
 
 /*
@@ -803,4 +828,5 @@ module.exports = {
   ensurePrivacySchema,
   ensureAdminOrderSchema,
   ensureMultiProfileSchema,
+  ensureBusinessProfileSchema,
 };

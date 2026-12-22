@@ -48,6 +48,14 @@ const start = async () => {
     console.warn('[MULTI-PERFIL] No se pudieron sincronizar tablas de multíperfil:', err.message);
   }
 
+  // Sincronizar columnas del perfil empresarial sobre emergency_profiles.
+  try {
+    await db.ensureBusinessProfileSchema();
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[PERFIL EMPRESARIAL] No se pudieron sincronizar columnas:', err.message);
+  }
+
   const routes = require('./routes');
   const serverApp = createApp(routes);
 
